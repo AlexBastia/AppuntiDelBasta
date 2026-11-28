@@ -1,0 +1,298 @@
+\chapter{Programmazione logica}
+\label{ch:logic-programming}
+
+\textit{Lucidi: \texttt{6.LP.pdf}, basati su M.~Gabbrielli e S.~Martini,
+\emph{Linguaggi di programmazione: principi e paradigmi}.}
+
+\section{Logica e controllo}
+
+Kowalski riassume l'idea della programmazione logica con
+\[
+  \text{Algoritmo} = \text{Logica} + \text{Controllo}.
+\]
+La \textbf{logica} specifica le relazioni che una soluzione deve
+soddisfare. Il \textbf{controllo} stabilisce come cercarla, per esempio
+quale sottobiettivo affrontare e quale clausola provare per prima.
+Nella programmazione dichiarativa il programmatore descrive il problema
+tramite relazioni e l'interprete si occupa della ricerca. In Prolog,
+l'ordine con cui si scrivono clausole e sottobiettivi può comunque
+cambiare il comportamento della ricerca.
+
+La programmazione logica nasce dalla deduzione automatica. Herbrand
+anticipa l'unificazione nello studio delle equazioni tra termini.
+Robinson introduce il principio di risoluzione nel 1965 e Kowalski
+propone nel 1974 di usare una forma ristretta della risoluzione per
+calcolare risposte. La dimostrazione produce anche una sostituzione
+per le variabili della query. \textbf{Prolog} è uno dei primi linguaggi
+a tradurre questa idea in un interprete.
+
+\subsection{Esempio dichiarativo: una sequenza di 27 elementi}
+
+Si vogliono disporre tre copie di ciascun numero da 1 a 9 in modo che
+tra due occorrenze successive di $i$ ci siano esattamente $i$ elementi.
+Per esempio, il vincolo sul 2 richiede una sottolista contigua della forma
+\lstinline|[2,_,_,2,_,_,2]|. Ogni \lstinline|_| rappresenta una
+variabile anonima distinta.
+
+\begin{lstlisting}[language=Prolog]
+question(S) :-
+    length(S, 27),
+    pattern(9, S), pattern(8, S), pattern(7, S),
+    pattern(6, S), pattern(5, S), pattern(4, S),
+    pattern(3, S), pattern(2, S), pattern(1, S).
+
+pattern(N, S) :-
+    length(Gap1, N),
+    length(Gap2, N),
+    append([N|Gap1], [N|Gap2], Start),
+    append(Start, [N], Pattern),
+    sublist(Pattern, S).
+
+sublist(Pattern, S) :-
+    append(_, Suffix, S),
+    append(Pattern, _, Suffix).
+\end{lstlisting}
+
+\lstinline|length(S, 27)| crea la lista da riempire. Ciascuna chiamata
+a \lstinline|pattern/2| fissa tre posizioni per un valore. Valori distinti
+richiedono posizioni distinte e le nove triple occupano quindi tutte le
+27 posizioni. Un esempio di risposta a \lstinline|?- question(S).| è
+\begin{lstlisting}[language=Prolog]
+S = [1,9,1,2,1,8,2,4,6,2,7,9,4,5,8,6,3,4,7,5,3,9,6,8,3,5,7].
+\end{lstlisting}
+
+\section{Sintassi dei programmi logici}
+
+\subsection{Termini, atomi e base di Herbrand}
+
+La segnatura fissa i simboli di costante (costruttori di arità zero),
+di funzione (costruttori di arità positiva) e di predicato, ciascuno con
+la propria arità. A questi si aggiungono le variabili. Un \textbf{termine}
+è una variabile, una costante o un'applicazione $f(t_1,\dots,t_n)$ di
+un costruttore a termini. Un \textbf{atomo} ha la forma
+$p(t_1,\dots,t_n)$, con $p$ predicato di arità $n$.
+
+\dfn{Termini e atomi ground}{
+  Un termine o un atomo è \emph{ground} quando è privo di variabili.
+  L'\textbf{universo di Herbrand} raccoglie tutti i termini ground
+  della segnatura. La \textbf{base di Herbrand} raccoglie tutti gli
+  atomi ottenuti applicando i predicati a termini di quell'universo.
+  Se la segnatura è priva di costanti, se ne può introdurre una nuova
+  per ottenere un universo non vuoto.
+}
+
+Per esempio, con la costante $a$, il costruttore $f/1$ e il predicato
+$p/1$, l'universo contiene $a,f(a),f(f(a)),\ldots$ e la base contiene
+$p(a),p(f(a)),p(f(f(a))),\ldots$.
+
+\subsection{Clausole di Horn, fatti e goal}
+
+\dfn{Clausola di Horn}{
+  Una clausola di Horn contiene al più un letterale positivo.
+  Se ne contiene esattamente uno è una \textbf{clausola definita}.
+  Questo letterale è la \textbf{testa} $H$. Gli atomi corrispondenti
+  ai letterali negativi formano il \textbf{corpo} $B_1,\ldots,B_n$.
+  La clausola rappresenta la chiusura universale di
+  \[
+    H \leftarrow B_1 \land \cdots \land B_n,
+    \qquad
+    H \lor \neg B_1 \lor \cdots \lor \neg B_n.
+  \]
+  Un \textbf{programma logico} è un insieme di clausole definite.
+}
+
+In Prolog, \lstinline|:-| introduce il corpo, la virgola esprime la
+congiunzione e il punto conclude la clausola. Le variabili iniziano con
+una maiuscola o con un trattino basso.
+\begin{itemize}
+  \item Una \textbf{regola} ha testa e corpo, come
+        \lstinline|flight(X,Y) :- direct_flight(X,Y).|.
+  \item Un \textbf{fatto} ha corpo vuoto, come
+        \lstinline|direct_flight(firenze,roma).|.
+  \item Un \textbf{goal} ha testa vuota. La query
+        \lstinline|?- flight(firenze,Y).| chiede per quali $Y$ l'atomo
+        è dimostrabile. In una refutazione si aggiunge la negazione
+        della query esistenziale, cioè una clausola senza testa.
+\end{itemize}
+
+\section{Esempi in Prolog}
+
+\subsection{Voli diretti e con scalo}
+
+\begin{lstlisting}[language=Prolog]
+direct_flight(paris, damascus).
+direct_flight(firenze, roma).
+direct_flight(firenze, paris).
+
+flight(X, Y) :- direct_flight(X, Y).
+flight(X, Y) :- direct_flight(X, Z), flight(Z, Y).
+\end{lstlisting}
+
+La seconda regola dice che si può volare da $X$ a $Y$ se esiste
+un aeroporto intermedio $Z$ raggiungibile con un volo diretto da
+$X$ e da cui si può raggiungere $Y$. Nella formula della clausola
+si quantificano universalmente $X,Y,Z$. Durante la ricerca è
+sufficiente trovare un valore di $Z$ che renda vero il corpo.
+
+\begin{lstlisting}[language=Prolog]
+?- direct_flight(firenze, damascus). % false
+?- flight(firenze, damascus).        % true
+?- flight(firenze, Y).               % Y = roma, paris, damascus
+\end{lstlisting}
+
+\subsection{Somma sui naturali}
+
+I naturali si rappresentano con $0$ e il costruttore del successore
+$s/1$. La relazione \lstinline|sum(X,Y,Z)| esprime $X+Y=Z$.
+
+\begin{lstlisting}[language=Prolog]
+sum(0, Y, Y).
+sum(s(X), Y, s(Z)) :- sum(X, Y, Z).
+\end{lstlisting}
+
+La prima clausola esprime $0+Y=Y$. La seconda riduce la somma
+$s(X)+Y$ a $X+Y$ e applica il successore al risultato. Le stesse
+clausole si possono usare con argomenti noti in posizioni diverse.
+
+\begin{lstlisting}[language=Prolog]
+?- sum(s(s(0)), s(0), Z).  % Z = s(s(s(0)))
+?- sum(X, s(0), s(s(0))).  % X = s(0)
+?- sum(X, Y, s(s(0))).     % (X,Y) = (0,2), (1,1), (2,0) in unari
+\end{lstlisting}
+
+\subsection{Un quadrato a quattro cifre}
+
+Si cerca un numero $N$ a due cifre il cui quadrato $M$ abbia quattro
+cifre. Dividendo $M$ in due coppie di cifre,
+\[
+  X = \left\lfloor M/100 \right\rfloor,\qquad
+  Y = M \bmod 100,\qquad
+  N = X+Y.
+\]
+Le slide assumono operazioni aritmetiche già definite. Qui
+\lstinline|between/3| genera i candidati, così ogni espressione
+a destra di \lstinline|is| ha argomenti numerici quando viene valutata.
+
+\begin{lstlisting}[language=Prolog]
+two_d(N) :- between(10, 99, N).
+four_d(M) :- M >= 1000, M =< 9999.
+square(N, M) :- M is N * N.
+first(M, X) :- X is M // 100.
+last(M, Y) :- Y is M mod 100.
+
+solution(N) :-
+    two_d(N),
+    square(N, M),
+    four_d(M),
+    first(M, X),
+    last(M, Y),
+    N =:= X + Y.
+\end{lstlisting}
+
+La query \lstinline|?- solution(N).| restituisce $45,55,99$.
+Per esempio, $45^2=2025$ e $20+25=45$. L'operatore
+\lstinline|=:=| confronta i valori di due espressioni aritmetiche.
+L'operatore \lstinline|=|, usato per unificare termini, ha un altro ruolo.
+
+\section{Semantica dichiarativa e procedurale}
+
+Una clausola $H \leftarrow B_1,\dots,B_n$ ha due letture.
+Nella lettura \textbf{dichiarativa}, per ogni istanza ground, la
+verità del corpo implica la verità della testa. Nella lettura
+\textbf{procedurale}, per risolvere la chiamata rappresentata dalla
+testa si risolvono i sottobiettivi del corpo. Il predicato con la sua
+arità identifica la procedura e ogni clausola che lo ha in testa
+ne definisce un possibile caso.
+
+Per programmi definiti, tre caratterizzazioni individuano gli stessi
+atomi ground.
+\begin{itemize}
+  \item \textbf{Modellistica.} Si prende il minimo modello di
+        Herbrand, rispetto all'inclusione degli insiemi di atomi.
+  \item \textbf{Operazionale.} Si prendono gli atomi per cui esiste
+        una refutazione SLD, la forma di risoluzione usata per i
+        programmi definiti.
+  \item \textbf{A punto fisso.} Si parte dall'insieme vuoto e si
+        itera l'operatore $T_P$. Dato un insieme di atomi ground, $T_P$
+        restituisce le teste delle istanze ground di clausole di $P$
+        il cui corpo è tutto contenuto nell'insieme. L'unione delle
+        iterazioni dà il minimo punto fisso, che coincide con il
+        minimo modello di Herbrand.
+\end{itemize}
+
+Con una query che contiene variabili, la prova costruisce una
+\textbf{sostituzione di risposta calcolata}. Si compongono gli
+unificatori dei passi della derivazione riuscita e si restringe
+il risultato alle variabili della query iniziale.
+
+\section{Passaggio dei parametri e risoluzione SLD}
+
+Prima di usare una clausola se ne rinominano le variabili con nomi
+freschi, anche quando si riutilizza la stessa clausola. In questo
+modo le variabili della clausola e quelle del goal sono disgiunte.
+
+\subsection{Testa con variabili distinte}
+
+Se la chiamata è $p(t_1,\ldots,t_k)$ e la testa della clausola è
+$p(X_1,\ldots,X_k)$ con $X_1,\ldots,X_k$ distinte, si sostituisce
+ogni $X_i$ con il termine $t_i$ nel corpo. Le slide accostano questo
+caso al passaggio per nome, perché i termini effettivi prendono il
+posto dei parametri formali. Per esempio, con
+$p(X)\leftarrow q(X)$, la chiamata $p(f(a))$ diventa $q(f(a))$.
+
+\subsection{Testa con termini generici}
+
+Una testa $p(s_1,\ldots,s_k)$ si può leggere come
+$p(X_1,\ldots,X_k)$ con le equazioni $X_i=s_i$ aggiunte al corpo.
+Sui termini ground, ogni equazione chiede uguaglianza sintattica.
+Con variabili, le equazioni si risolvono per unificazione e possono
+istanziare sia la chiamata sia la clausola.
+
+Sia $G=(A_1,\ldots,A_i,\ldots,A_m)$ il goal corrente. Si scelga
+l'atomo $A_i$ e si consideri una clausola rinominata
+$H\leftarrow B_1,\ldots,B_n$. Se $A_i$ e $H$ hanno come
+\emph{unificatore più generale} (MGU) $\theta$, il nuovo goal è
+\[
+  G'=(A_1,\ldots,A_{i-1},B_1,\ldots,B_n,A_{i+1},\ldots,A_m)\theta.
+\]
+La sostituzione si applica a \textbf{tutto} il goal risultante.
+Un fatto fa sparire l'atomo selezionato. Il goal vuoto indica
+successo. Se le teste delle clausole disponibili non unificano
+con l'atomo scelto, il ramo fallisce.
+
+\ex{L'unificazione istanzia anche gli altri sottobiettivi}{
+  Per il goal $p(U),r(U)$ e il fatto $p(f(a))$, l'MGU è
+  $\{U\mapsto f(a)\}$. Il nuovo goal è $r(f(a))$.
+  Se il programma contiene anche il fatto $r(f(a))$, si raggiunge
+  il goal vuoto e si ottiene la risposta $U=f(a)$.
+}
+
+\section{Scelta delle clausole e backtracking}
+
+La risoluzione SLD prevede la scelta dell'atomo da risolvere e la
+scelta di una clausola applicabile. In Prolog si seleziona
+l'\textbf{atomo più a sinistra}, si provano le clausole in
+\textbf{ordine testuale} e si esplora l'albero \textbf{in profondità}.
+
+Le clausole applicabili a uno stesso goal formano rami alternativi.
+Quando un ramo fallisce, Prolog torna all'ultimo punto di scelta
+ancora aperto, annulla le istanziazioni fatte da quel punto e prova
+l'alternativa successiva. Se l'utente chiede altre risposte dopo
+un successo, la ricerca riparte dallo stesso meccanismo. Quando si
+esauriscono le alternative, la ricerca termina. Esplorare molti rami
+che falliscono può rendere la ricerca costosa.
+
+Per \lstinline|?- flight(firenze,damascus).|, la regola diretta
+fallisce. Con la regola ricorsiva, il primo volo da Firenze porta
+a Roma e il sottogoal \lstinline|flight(roma,damascus)| fallisce.
+Il backtracking prova poi $Z=\mathit{paris}$, da cui esiste un
+volo diretto per Damasco.
+
+\nt{
+  La selezione dell'atomo può essere fissata da una regola, senza
+  riaprire la scelta di quale atomo risolvere per cercare una
+  refutazione SLD. Le alternative da esplorare sono le clausole.
+  La completezza della risoluzione SLD riguarda l'esistenza della
+  refutazione. La ricerca in profondità di Prolog può restare in un
+  ramo infinito e non raggiungere un altro ramo con una risposta.
+}
