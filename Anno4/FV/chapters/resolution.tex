@@ -28,7 +28,7 @@ To check such a proof, for each node we follow its incoming edges backwards, in 
  
 \subsection{Derivations from Assumptions}
  
-\dfn{Derivation}{Given $(F, \mathit{Infer})$ with $\mathit{Infer} \subseteq F^* \times F$ and a set of assumptions $A \subseteq F$, a \emph{derivation from $A$} in $(F, \mathit{Infer})$ is a proof in $(F, \mathit{Infer}')$ where
+\dfn{Derivation}{Given $(F, \mathit{Infer})$ with $\mathit{Infer} \subseteq F^* \times F$ and a set of assumptions $A \subseteq F$, a \emph{derivation} from $A$ in $(F, \mathit{Infer})$ is a proof in $(F, \mathit{Infer}')$ where
 \[
 \mathit{Infer}' = \mathit{Infer} \cup \{ ((), G) \mid G \in A \}.
 \]
@@ -46,20 +46,6 @@ For axioms ($n = 0$), this reduces to saying that $C$ is true under all interpre
  
 \thm{Soundness}{Let $(F, \mathit{Infer})$ be a proof system over propositional formulas. If every inference rule in $\mathit{Infer}$ is sound, then $A \vdash_{\mathit{Infer}} G$ implies $A \models G$.}
  
-\subsection{Semantic vs.\ Syntactic Consequence}
- 
-\begin{itemize}
-  \item \textbf{Semantic consequence.} To check $\{A_1\} \models G$, we check all possible interpretations: in every propositional assignment (every ``world'' we can imagine), if $A_1$ is true then so is $G$. For propositional logic, a world assigns truth values ($0$ or $1$) to the variables.
-  \item \textbf{Syntactic consequence (provability).} To check $\{A_1\} \vdash G$, we look for a derivation of $G$ with $A_1$ as an additional axiom. Syntactic consequence is specific to a particular proof system.
-\end{itemize}
- 
-In general we have a set of assumptions $A = \{A_1, A_2, \ldots\}$. For a given proof system there are two possible inclusions:
-\begin{itemize}
-  \item \textbf{Soundness:} if $A \vdash G$, then $A \models G$. Without this, the proof system is ``broken''.
-  \item \textbf{Completeness:} if $A \models G$, then $A \vdash G$. Without this, there are true statements that cannot be proved, which may be acceptable.
-\end{itemize}
-
-
 \section{Propositional Resolution}
  
 \subsection{Decision and Simplification}
@@ -94,10 +80,11 @@ In particular, if we derive a unit clause $\{L\}$, we can remove all other occur
 \frac{C_1 \cup \{x\} \qquad C_2 \cup \{\neg x\}}{C_1 \cup C_2}
 \]}
  
-\noindent\textbf{Theorem (Soundness).} Clausal resolution is sound: for all clauses $C_1, C_2$ and propositional variables $x$,
+\thm{Soundness of clausal resolution}{ Clausal resolution is sound: for all clauses $C_1, C_2$ and propositional variables $x$,
 \[
 \{C_1 \cup \{x\},\; C_2 \cup \{\neg x\}\} \models C_1 \cup C_2.
 \]
+}
  
 \thm{Refutational completeness}{A finite set of clauses $A$ is unsatisfiable if and only if there exists a derivation of the empty clause from $A$ using clausal resolution.}
  
@@ -138,7 +125,7 @@ Equivalent formulas are always equisatisfiable, but the converse does not hold i
 \]
 This satisfiability-preserving transformation is called \emph{flattening}: a subformula is picked and given a name by a fresh variable.}
  
-\emph{Proof of equisatisfiability.} A satisfying assignment of the new formula is also a satisfying assignment of the old one. Conversely, since $x$ does not occur in $F$, if $\llbracket F \rrbracket_e = 1$ we can redefine $e(x)$ to be $\llbracket G \rrbracket_e$, which makes the new formula true.
+\pf{Proof of equisatisfiability}{A satisfying assignment of the new formula is also a satisfying assignment of the old one. Conversely, since $x$ does not occur in $F$, if $\llbracket F \rrbracket_e = 1$ we can redefine $e(x)$ to be $\llbracket G \rrbracket_e$, which makes the new formula true.}
  
 Flattening works in any formalism that supports equality (here: equivalence). The strategy is to apply it starting from the smallest non-variable subformulas.
  
@@ -155,7 +142,6 @@ Tseytin's transformation converts a formula with $\neg, \wedge, \vee, \rightarro
   \end{align*}
   and similarly for $=$ and $\oplus$.
 \end{enumerate}
-(See also Section 1.7.3 of \emph{The Calculus of Computation}.)
  
 \subsection{SAT Solvers}
  
