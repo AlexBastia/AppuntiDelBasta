@@ -24,7 +24,8 @@ let rec alpha_equiv (e1 : exp) (e2 : exp) : bool =
   | Lam (x, e1), Lam (y, e2) ->
       let (e1u, e2u) = unbind2 x e1 y e2 in
       alpha_equiv e1u e2u
-  | App (e1, e2), App (f1, f2)
+  | App (e1, e2), App (f1, f2) ->
+      (alpha_equiv e1 f1) && (alpha_equiv e2 f2)
   | Pair (e1, e2), Pair (f1, f2) ->
       (alpha_equiv e1 f1) && (alpha_equiv e2 f2)
   | Fst e, Fst f
@@ -59,26 +60,27 @@ let rec normalize (sg : signature) (e : exp) : exp =
       let en = normalize sg e in
       Lam (x, en)
   | App (e1, e2) ->
-      match normalize sg e1 with
+      (match normalize sg e1 with
       | Lam (x, e) ->
           let e' = subst e x e2 in
           normalize sg e'
       | _ ->
           let e2n = normalize sg e2 in
           App (e1, e2n)
+      )
   | Pair (e1, e2) ->
       let e1n = normalize sg e1 and
           e2n = normalize sg e2 in
       Pair (e1n, e2n)
   | Fst e ->
       (match normalize sg e with
-      | Pair (e1, e2) -> normalize sg e1
+      | Pair (e1, e2) -> e1
       | _ -> Fst e
       )
   | Snd e ->
       (match normalize sg e with
-      | Pair (e1, e2) -> normalize sg e2
-      | _ -> Fst e
+      | Pair (e1, e2) -> e2
+      | _ -> Snd e
       )
 
 
