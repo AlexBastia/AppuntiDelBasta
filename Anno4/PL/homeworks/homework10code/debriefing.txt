@@ -1,0 +1,6 @@
+AI was used to give hints for the second exercise, in particular to determine the fact that a Pi type could be used to prove a general fact where an application doesn't beta-reduce (since it's a variable) so the violation of R4 could be used.
+
+a - 5h
+b - moderate-difficult
+c - yes
+d - 75%

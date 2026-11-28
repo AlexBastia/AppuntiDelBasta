@@ -1,0 +1,6 @@
+(* This program uses the fact that in the body of lem, F unit is equal to F empty, which violates R4 (iii) *)
+
+def lem : Pi (F : Type 0 -> Type 0) -> F unit -> F empty := lambda F x. x
+def F : Type 0 -> Type 0 := lambda x. x
+def bad : empty := lem F tt
+
