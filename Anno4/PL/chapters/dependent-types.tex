@@ -1,0 +1,735 @@
+\chapter{Dependent Types}
+
+% Small local helpers (providecommand: they never override anything already defined in the project).
+\providecommand{\DTT}{\mathsf{Type}}
+\providecommand{\DTind}[1]{\mathsf{ind}_{#1}}
+\providecommand{\DTsem}[1]{[\![#1]\!]}
+\providecommand{\DTsubst}[3]{#1[#2/#3]}
+\providecommand{\DTpi}[3]{\Pi(#1\!:\!#2)\to #3}
+\providecommand{\DTsig}[3]{\Sigma(#1\!:\!#2)\times #3}
+\providecommand{\DTbool}{\mathsf{bool}}
+\providecommand{\DTnat}{\mathbb{N}}
+\providecommand{\DTsucc}{\mathsf{succ}}
+\providecommand{\DTrefl}{\mathsf{refl}}
+\providecommand{\DTtrunc}[1]{\lVert #1\rVert}
+
+\section{Motivation: mixing terms and types}
+
+\subsection{Previously}
+
+In the simply typed setting (and in System F) a derivation can mention a type only by referring to the context:
+\[
+\rul{\vdots}{\Gamma,\alpha\ \mathbf{type}\vdash \lambda x.x : \alpha\to\alpha}
+\]
+Here $\alpha$ is a type variable living in the context. Consequently:
+\begin{itemize}
+    \item ``$\alpha$ type'' is \emph{second-class}: expressions cannot appear in types;
+    \item there is a strict separation between types and values.
+\end{itemize}
+
+\subsection{What about mixing terms and types?}
+
+Consider a judgment of the form
+\[
+\rul{\vdots}{\Gamma, n:\mathbf{nat}\vdash e : A(n)}
+\]
+The type $A(n)$ \emph{depends on the value of $n$}!
+
+\paragraph{Dependent types.}
+\begin{itemize}
+    \item Unified syntax of types and terms.
+    \item ``Types are programs, too''.
+    \item Make your type system simpler\textsuperscript{*} and more powerful! \quad {\small (\textsuperscript{*}Terms and conditions apply.)}
+\end{itemize}
+
+Languages and proof assistants built on dependent types include Rocq, Agda, Lean and Idris. The lecture opened with a demo of \emph{length-indexed lists in Rocq} (e.g.\ a type $\mathsf{vect}\ A\ n$ of lists of elements of type $A$ and of length $n$).
+
+\section{Dependent function and dependent pair types}
+
+\subsection{New features we want to support}
+
+\dfn{Dependent function and dependent pair types}{
+\begin{itemize}
+    \item The \emph{dependent function type} (or \emph{Pi type}) $\DTpi{x}{A}{B(x)}$ is the type of functions $f$ such that, if $a:A$, then $f(a):B(a)$.
+    \item The \emph{dependent pair type} (or \emph{Sigma type}) $\DTsig{x}{A}{B(x)}$ is the type of pairs $(a,b)$ such that $a:A$ and $b:B(a)$.
+\end{itemize}
+}
+
+\ex{}{ $\mathsf{zeros} : \DTpi{n}{\mathsf{nat}}{\mathsf{vect}\ \mathsf{nat}\ n}$.}
+
+\subsection{Pi types are functions}
+
+The rule for $\lambda$ is
+\[
+\rul{\Gamma,x:A\vdash e:B}{\Gamma\vdash \lambda x.e : \DTpi{x}{A}{B}}
+\]
+where the variable $x$ \emph{can appear in $B$}.
+
+\emph{Syntactic sugar:} we simply write $A\to B$ if $x$ is not used in $B$.
+
+\subsection{Pi types are ``forall''}
+
+Compare the rule for type abstraction in System F with the one in dependent type theory:
+\[
+\text{System F:}\qquad
+\rul{\Delta,\alpha;\Gamma\vdash e:B\qquad \alpha\notin FV(\Gamma)}{\Delta;\Gamma\vdash \Lambda\alpha.e:\forall\alpha.\,B}
+\]
+\[
+\text{Dependent types:}\qquad
+\rul{\Gamma,A:\DTT\vdash e:B}{\Gamma\vdash \lambda A.e:\DTpi{A}{\DTT}{B}}
+\]
+\begin{itemize}
+    \item[$-$] (System F) New syntax and rules; extra contexts; extra side conditions.
+    \item[$+$] (Dependent types) Only one kind of lambda; just an instance of the lambda rule.
+\end{itemize}
+
+\emph{Syntactic sugar:} we can write $\forall x.\,B$ if the type $A$ is clear from context.
+
+\section{Challenge: equality of types}
+
+Is $\mathsf{vect}\ A\ e_1$ the same type as $\mathsf{vect}\ A\ e_2$? The expressions $e_1,e_2$ may have free variables, e.g.\ $\mathsf{vect}\ A\ (n+1)$ if $n$ is in scope. We need to check the equivalence of the expressions $e_1$ and $e_2$ --- but how?
+\begin{itemize}
+    \item Evaluate to the same value on all inputs: \textbf{undecidable}.
+    \item Exactly the same AST: \textbf{way too restrictive}.
+    \item Equal up to $\alpha/\beta/\eta$ equalities: \textbf{convenient and decidable}.
+\end{itemize}
+Restricting to pure, total functional programs makes this easier.
+
+\section{Martin-L\"of type theory}
+
+\subsection{Syntax and judgments}
+
+\[
+\begin{array}{rcl}
+e,A,B & ::= & x\mid \lambda x.e\mid e_1e_2\\
+      &   & \mid (e_1,e_2)\mid \pi_1(e)\mid\pi_2(e)\\
+      &   & \mid \DTT\mid \DTpi{x}{A}{B}\mid \DTsig{x}{A}{B}\\[2mm]
+\Gamma & ::= & \cdot\mid \Gamma,x:A
+\end{array}
+\]
+There are two judgments:
+\begin{itemize}
+    \item the \emph{typing judgment} $\Gamma\vdash e:A$;
+    \item the \emph{equality judgment} $\Gamma\vdash e_1\equiv e_2:A$.
+\end{itemize}
+
+\subsection{Basic typing rules}
+
+\begin{itemize}
+    \item $\DTT$ is a type (we will see that this is problematic);
+    \item variables come from the context.
+\end{itemize}
+\[
+\infr{}{\Gamma\vdash\DTT:\DTT}{Type}
+\qquad\qquad
+\infr{(x:A)\in\Gamma}{\Gamma\vdash x:A}{Var}
+\]
+
+\subsection{Basic equality rules}
+
+\begin{itemize}
+    \item We can replace a type by an equal type (conversion);
+    \item $\equiv$ is an equivalence relation.
+\end{itemize}
+\[
+\infr{\Gamma\vdash A\equiv A':\DTT\qquad \Gamma\vdash e:A}{\Gamma\vdash e:A'}{Conv}
+\qquad
+\infr{\Gamma\vdash e:A}{\Gamma\vdash e\equiv e:A}{Refl}
+\]
+\[
+\infr{\Gamma\vdash e_1\equiv e_2:A\qquad\Gamma\vdash e_2\equiv e_3:A}{\Gamma\vdash e_1\equiv e_3:A}{Trans}
+\qquad
+\infr{\Gamma\vdash e_1\equiv e_2:A}{\Gamma\vdash e_2\equiv e_1:A}{Sym}
+\]
+
+\subsection{Pi types}
+
+\paragraph{Formation.}
+\[
+\infr{\Gamma\vdash A:\DTT\qquad \Gamma,x:A\vdash B:\DTT}{\Gamma\vdash\DTpi{x}{A}{B}:\DTT}{$\Pi$-Form}
+\]
+\paragraph{Introduction.}
+\[
+\infr{\Gamma\vdash A:\DTT\qquad \Gamma,x:A\vdash e:B}{\Gamma\vdash\lambda x.e:\DTpi{x}{A}{B}}{$\Pi$-Intro}
+\]
+\paragraph{Elimination.}
+\[
+\infr{\Gamma\vdash e_1:\DTpi{x}{A}{B}\qquad\Gamma\vdash e_2:A}{\Gamma\vdash e_1e_2:\DTsubst{B}{e_2}{x}}{$\Pi$-Elim}
+\]
+\paragraph{Computation.}
+\[
+\infr{\Gamma,x:A\vdash e_1:B\qquad\Gamma\vdash e_2:A}{\Gamma\vdash(\lambda x.e_1)e_2\equiv\DTsubst{e_1}{e_2}{x}:\DTsubst{B}{e_2}{x}}{$\beta$}
+\]
+
+\subsection{Sigma types}
+
+\paragraph{Formation.}
+\[
+\infr{\Gamma\vdash A:\DTT\qquad \Gamma,x:A\vdash B:\DTT}{\Gamma\vdash\DTsig{x}{A}{B}:\DTT}{$\Sigma$-Form}
+\]
+\paragraph{Introduction.}
+\[
+\infr{\Gamma\vdash e_1:A\qquad\Gamma\vdash e_2:\DTsubst{B}{e_1}{x}}{\Gamma\vdash(e_1,e_2):\DTsig{x}{A}{B}}{$\Sigma$-Intro}
+\]
+\paragraph{Elimination.}
+\[
+\infr{\Gamma\vdash e:\DTsig{x}{A}{B}}{\Gamma\vdash\pi_1(e):A}{$\Sigma$-Elim$_1$}
+\qquad
+\infr{\Gamma\vdash e:\DTsig{x}{A}{B}}{\Gamma\vdash\pi_2(e):\DTsubst{B}{\pi_1(e)}{x}}{$\Sigma$-Elim$_2$}
+\]
+\paragraph{Computation.}
+\[
+\infr{\Gamma\vdash e_1:A\qquad\Gamma\vdash e_2:\DTsubst{B}{e_1}{x}}{\Gamma\vdash\pi_1(e_1,e_2)\equiv e_1:A}{$\Sigma$-Comp$_1$}
+\]
+\[
+\infr{\Gamma\vdash e_1:A\qquad\Gamma\vdash e_2:\DTsubst{B}{e_1}{x}}{\Gamma\vdash\pi_2(e_1,e_2)\equiv e_2:\DTsubst{B}{e_1}{x}}{$\Sigma$-Comp$_2$}
+\]
+
+\subsection{That's it!}
+
+\begin{itemize}
+    \item A few basic rules.
+    \item Rules for each feature:
+    \begin{itemize}
+        \item Formation,
+        \item Introduction,
+        \item Elimination,
+        \item Computation.
+    \end{itemize}
+\end{itemize}
+
+\section{Deciding equality and type checking}
+
+\thm{Normal forms}{
+For every equivalence class of well-typed terms, one can compute a canonical representative, called the \emph{normal form}.
+}
+
+\pf{Proof sketch}{
+By induction on the typing derivation, with a fairly complicated induction hypothesis (logical relations!).
+}
+
+Consequences:
+\begin{itemize}
+    \item equality of terms (in particular, of types) is decidable;
+    \item type checking is decidable;
+    \item \textbf{this fails when you have $\DTT:\DTT$!} (related to Russell's paradox). The solution is to use a hierarchy $\DTT_0:\DTT_1:\DTT_2:\dots$
+\end{itemize}
+
+\subsection{Conclusion}
+
+Dependent types let you
+\begin{itemize}
+    \item pass around types as values,
+    \item put more interesting properties in types,
+\end{itemize}
+but checking equality of types becomes harder. Next: more on normalization.
+
+\section{More on normal forms}
+
+\subsection{Normal forms and normalization}
+
+These concepts are subtle: searching for them one finds several contradictory definitions. This is because they are related definitions coming from \emph{three different contexts}:
+\begin{enumerate}
+    \item normalization in \emph{rewriting systems};
+    \item existence of normal forms for \emph{equational theories};
+    \item definitions that are totally wrong, from people who do not know what they are talking about.
+\end{enumerate}
+
+\subsection{Normalization in rewrite systems}
+
+\dfn{Rewrite system}{
+A \emph{rewrite system} $(S,\to)$ consists of a set $S$ and a relation $s\to t$ on $S$.
+}
+
+\ex{}{
+\begin{enumerate}
+    \item Our simply typed programming language: $S=\{\text{all closed programs}\}$, and $\to$ is CBV evaluation.
+    \item Untyped lambda calculus: $S=\{\text{all lambda expressions}\}$, and $\to$ is $\beta$-reduction.
+    \item Calculus of constructions: $S=\{\text{syntax of type theory}\}$, and $\to$ is $\beta$-reduction.
+\end{enumerate}
+}
+
+\dfn{Weak and strong normalization}{
+A term $s$ is \emph{weakly normalizing} if $s\to^* t$ for some $t$ that cannot step anymore.
+
+A term $s$ is \emph{strongly normalizing} if there is no infinite reduction sequence $s\to s_2\to s_3\to\cdots$
+}
+
+\ex{}{
+\begin{itemize}
+    \item $\Omega=(\lambda x.\,x\,x)(\lambda x.\,x\,x)$ is neither weakly nor strongly normalizing.
+    \item $x$, $\lambda x.x$, $(\lambda x.x)\,y$ are all strongly normalizing.
+    \item $(\lambda x.y)\,\Omega$ is weakly normalizing but not strongly normalizing.
+\end{itemize}
+}
+
+\thm{Normalization of the simply typed language (last Monday's lecture)}{
+For our simply typed programming language, every well-typed program with no free variables is weakly normalizing.
+}
+
+\thm{Coquand, 1986}{
+In the calculus of constructions, every well-typed term is strongly normalizing.
+}
+
+\subsection{Type theory without a steps-to relation}
+
+Our type theory did not have a steps-to relation! In the calculus of constructions one defines
+\[
+e\equiv e' \iff e\to^* t\ \text{and}\ e'\to^* t\ \text{for some } t,
+\]
+and then proves that this is an equivalence relation. Instead, in our type theory (the \emph{modern approach}) we skip $\to$ and define $e\equiv e'$ directly using inference rules.
+
+\subsection{Normal forms in equational theories}
+
+\dfn{Normalization function}{
+In an equational theory, a \emph{normalization function} is any function $\mathrm{nf}$ such that
+\begin{enumerate}
+    \item if $e\equiv e'$ then $\mathrm{nf}(e)=\mathrm{nf}(e')$;
+    \item if $\mathrm{nf}(e)=\mathrm{nf}(e')$ then $e\equiv e'$.
+\end{enumerate}
+The intention is that it is easy to check whether $\mathrm{nf}(e)=\mathrm{nf}(e')$. Sometimes there are additional requirements.
+}
+
+This is a super weak condition, comparatively! But it gives everything we need: \emph{deciding equality of terms}.
+
+\subsection{Rewrite systems vs equational theories}
+
+\begin{itemize}
+    \item For the calculus of constructions, by strong normalization, ``do $\beta$-reductions until there is none left'' is a normalization function.
+    \item Today, simpler proof techniques (\emph{normalization by evaluation}; \emph{categorical gluing}) give normalization functions without any rewriting involved.
+    \item Example: Lean has a normalization function, but strong/weak normalization are false (!!).
+\end{itemize}
+
+\subsection{Current events: normalization in the news}
+
+The lecturer mentioned, as part of a batch of mathematical results released by OpenAI the previous month, the item on the ``$\beta$-Barendregt--Geuvers--Klop conjecture'': the claim that weak normalization implies strong normalization for every pure type system (i.e.\ that if every legal expression in every valid context has a $\beta$-normal form, then every $\beta$-reduction sequence terminates). In the lecturer's words, while some of the other results in that batch (like the unique games conjecture, $\mathrm{L}=\mathrm{RL}$) are high-impact, this one is basically no-impact.
+
+\section{Canonicity}
+
+Let us include a type of booleans.
+
+\dfn{Canonicity}{
+\emph{Canonicity} states: if $\cdot\vdash e:\mathsf{bool}$, then either $\cdot\vdash e\equiv\mathsf{true}$ or $\cdot\vdash e\equiv\mathsf{false}$.
+}
+
+Think of it as analogous to termination. The proof strategy, as always, is induction using a fancy induction hypothesis (a \emph{logical relation}).
+
+\subsection{Aside: universes}
+
+We said that we cannot have $\DTT:\DTT$. A sketch of what we really have is the \emph{universe hierarchy}:
+\[
+\infr{}{\Gamma\vdash\DTT_i:\DTT_{i+1}}{Univ}
+\qquad
+\infr{\Gamma\vdash A:\DTT_i\qquad\Gamma,x:A\vdash B:\DTT_j}{\Gamma\vdash\DTpi{x}{A}{B}:\DTT_{\max(i,j)}}{$\Pi$-Univ}
+\]
+
+\paragraph{Some set theory.} Recall Russell's paradox: there is no set of all sets. To work around this, mathematicians use \emph{large cardinal axioms}.
+
+\emph{Basic version:}
+\begin{itemize}
+    \item some sets are ``small'';
+    \item there is a set of all small sets, but it is not itself small;
+    \item typical set operations do not change the size. For example, the powerset of a small set is still small.
+\end{itemize}
+
+\emph{Fancy version:} fix a hierarchy of strongly inaccessible cardinals $(\alpha_k)_k$.
+\begin{itemize}
+    \item Some sets are ``$\alpha_k$-small''.
+    \item There is a set of all $\alpha_k$-small sets, but it is not itself $\alpha_k$-small. (It is $\alpha_n$-small for $n>k$, however.)
+    \item Typical set operations do not change the size. For example, the powerset of an $\alpha_k$-small set is still $\alpha_k$-small.
+\end{itemize}
+
+\subsection{A logical relation for canonicity: first attempt}
+
+We define a logical relation by induction on $A$: $R\DTsem{e:A}$ is a proposition (either true or false). Then we prove that $R\DTsem{e:A}$ always holds, by induction. For example,
+\[
+R\DTsem{e:\mathsf{bool}}=\{\text{either }\cdot\vdash e\equiv\mathsf{true}\text{ or }\cdot\vdash e\equiv\mathsf{false}\}.
+\]
+This setup does not quite work! The solution is \emph{proof-relevant logical relations}.
+
+\subsection{A logical relation for canonicity}
+
+We define the following mappings using mutual induction:
+\begin{itemize}
+    \item $\mathrm{Ty}\DTsem{e:A}$ is an ($\alpha_k$-small) set (assuming $A:\DTT_k$);
+    \item $\mathrm{Tm}\DTsem{e:A}\in\mathrm{Ty}\DTsem{e:A}$.
+\end{itemize}
+For example,
+\[
+\begin{aligned}\mathrm{Ty}\DTsem{e:\mathsf{bool}}=\{x\in\{0,1\}\mid{}&\text{either }\cdot\vdash e\equiv\mathsf{true}\text{ and }x=1\\&\text{or }\cdot\vdash e\equiv\mathsf{false}\text{ and }x=0\}\end{aligned}
+\]
+Some more example cases:
+{\small\begin{align*}
+\mathrm{Ty}\DTsem{A:\DTT_k}&=\text{set of all maps }\{\text{terms }\cdot\vdash e:A\}\to\{\alpha_k\text{-small sets}\}\\
+\mathrm{Tm}\DTsem{A:\DTT_k}\,e&=\mathrm{Ty}\DTsem{e:A}\\
+\mathrm{Ty}\DTsem{e:A\to B}&=\text{set of all maps }\{\text{terms }\cdot\vdash x:A\}\to\mathrm{Ty}\DTsem{x:A}\to\mathrm{Ty}\DTsem{e(x):B}\\
+\mathrm{Tm}\DTsem{e_1e_2:B}&=\mathrm{Tm}\DTsem{e_1:A\to B}(e_2)\,\big(\mathrm{Tm}\DTsem{e_2:A}\big)
+\end{align*}}
+Then one still has to:
+\begin{itemize}
+    \item extend the definition to open terms;
+    \item treat a bunch more cases;
+    \item check that it is well-defined with respect to $\equiv$.
+\end{itemize}
+Finally, canonicity follows from the definition
+\[
+\begin{aligned}\mathrm{Ty}\DTsem{e:\mathsf{bool}}=\{x\in\{0,1\}\mid{}&\text{either }\cdot\vdash e\equiv\mathsf{true}\text{ and }x=1\\&\text{or }\cdot\vdash e\equiv\mathsf{false}\text{ and }x=0\}\end{aligned}
+\]
+and the fact that $\mathrm{Tm}\DTsem{e:\mathsf{bool}}\in\mathrm{Ty}\DTsem{e:\mathsf{bool}}$ for all $e$.
+
+\section{Recap and a few basic types}
+
+\subsection{Last time}
+
+\begin{itemize}
+    \item Types are terms, too!
+    \item Dependent function type (``Pi type''): $f$ has type $\DTpi{x}{A}{B}$ if whenever $a:A$, then $f(a):\DTsubst{B}{a}{x}$. It handles both functions $A\to B$ and polymorphic types $\forall x.\,B$.
+    \item Dependent pair type (``Sigma type''): $(a,b)$ has type $\DTsig{x}{A}{B}$ if $a:A$ and $b:\DTsubst{B}{a}{x}$. Syntactic sugar: $A\times B$ if $x$ is not used.
+    \item Some properties: canonicity and normalization.
+\end{itemize}
+
+\subsection{A couple of basic new types}
+
+We will use these (non-dependent) types too.
+\begin{itemize}
+    \item The \emph{unit type} $1$ has the one element $():1$.
+    \item The type $A+B$ has elements $\mathsf{inl}(a)$ and $\mathsf{inr}(b)$, for $a:A$ and $b:B$.
+    \begin{itemize}
+        \item Pattern matching: $\mathbf{case}\ e\ \mathbf{of}\ \mathsf{inl}(a)\Rightarrow\dots\mid\mathsf{inr}(b)\Rightarrow\dots$
+        \item Special case: $\mathsf{bool}=1+1$.
+    \end{itemize}
+    \item The \emph{empty type} $0$ has no elements.
+    \begin{itemize}
+        \item Pattern matching: $\mathbf{case}\ e\ \mathbf{of}\ \{\}$ (outputs any type you like!).
+    \end{itemize}
+\end{itemize}
+
+\subsection{Interesting things you can do with boring types}
+
+Suppose we have a BST data structure, and a function $\mathsf{valid}:\mathsf{BST}\to\mathsf{bool}$.
+
+\textbf{Question:} what are the inhabitants of
+\[
+\DTsig{tree}{\mathsf{BST}}{(\mathbf{if}\ \mathsf{valid}(tree)\ \mathbf{then}\ 1\ \mathbf{else}\ 0)}\ ?
+\]
+\textbf{Answer:} pairs $(tree,())$, but only if $\mathsf{valid}(tree)$. Hence the inhabitants are in bijection with the set of valid trees!
+
+\section{Propositions as types}
+
+\subsection{Propositions}
+
+The type $\mathbf{if}\ \mathsf{valid}(tree)\ \mathbf{then}\ 1\ \mathbf{else}\ 0$ is a \emph{proposition}:
+\begin{itemize}
+    \item we do not really care about its elements --- just that it has one;
+    \item $e:\mathbf{if}\ \mathsf{valid}(tree)\ \mathbf{then}\ 1\ \mathbf{else}\ 0$ is \emph{evidence} that the tree is valid.
+\end{itemize}
+Question: how much logic can we do with propositions as types?
+
+\subsection{Brouwer--Heyting--Kolmogorov interpretation}
+
+The BHK interpretation is a way of understanding the meaning of logic by saying what ``evidence'' for a statement would be.
+\begin{itemize}
+    \item Anything is evidence for $\mathsf{true}$, the trivially true proposition.
+    \item Nothing can be evidence for $\mathsf{false}$.
+    \item Evidence for $A$ and $B$ is a pair $(x,y)$ where $x$ is evidence for $A$ and $y$ is evidence for $B$.
+    \item Evidence for $A$ implies $B$ consists of an algorithm that turns evidence for $A$ into evidence for $B$.
+\end{itemize}
+
+\subsection{Implementing logic with types}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{c|c}
+\textbf{Proposition} & \textbf{Type}\\\hline
+$\mathsf{true}$ & $1$\\
+$\mathsf{false}$ & $0$\\
+$P$ and $Q$ & $P\times Q$\\
+$P$ or $Q$ & $P+Q$\\
+$P$ implies $Q$ & $P\to Q$
+\end{tabular}
+\end{center}
+
+\subsection{Examples (on the board)}
+
+For each tautology, (a) write down a corresponding type, and (b) prove it by making a term of that type:
+\begin{itemize}
+    \item $P$ implies $\mathsf{true}$;
+    \item $\mathsf{false}$ implies $P$;
+    \item $(P\text{ and }Q)$ implies $P$;
+    \item $(P\text{ and }Q)$ implies $(Q\text{ and }P)$;
+    \item $P$ implies $\mathrm{not}(\mathrm{not}(P))$, where $\mathrm{not}(P)$ means ``$P$ implies $\mathsf{false}$''.
+\end{itemize}
+
+\subsection{Is there anything you can't prove like this?}
+
+Our proofs are \emph{algorithms} for passing around / transforming evidence --- that is, they are \emph{constructive}. This does not support proof by contradiction:
+\[
+\forall P.\ P+\mathrm{not}\,P.
+\]
+We can add it as an axiom (a built-in function): the \emph{law of excluded middle}.
+
+\subsection{Implementing logic with types (cont'd): quantifiers}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{c|c}
+\textbf{Proposition} & \textbf{Type}\\\hline
+for all $x:A$, $P(x)$ & $\DTpi{x}{A}{P(x)}$ \ \ aka $\forall x.\,P(x)$\\
+there exists $x:A$ s.t.\ $P(x)$ & $\DTsig{x}{A}{P(x)}$
+\end{tabular}
+\end{center}
+
+\subsection{Leibniz equality}
+
+A coercion function $f:\forall B.\ B(x)\to B(y)$ gives evidence that $x==y$.
+
+\dfn{Leibniz equality}{
+Let $x==y$ abbreviate the type $\forall B.\ B(x)\to B(y)$.
+}
+
+Prove (by writing well-typed lambda terms) the following:
+\begin{enumerate}
+    \item Reflexivity: $x==x$.
+    \item Transitivity: if $x==y$ and $y==z$, then $x==z$.
+    \item Symmetry: if $x==y$, then $y==x$ (harder!).
+\end{enumerate}
+
+\subsection{More quantifiers (on the board)}
+
+\begin{enumerate}
+    \item If for all $x$, $P(x)$ implies $Q$, then (there exists $x$ s.t.\ $P(x)$) implies $Q$.
+    \item If (there exists $x$ s.t.\ $P(x)$) implies $Q$, then for all $x$, $P(x)$ implies $Q$.
+    \item If there exists $x$ s.t.\ for all $y$, $P(x,y)$, then for all $y$, there exists $x$ s.t.\ $P(x,y)$.
+    \item If $f:A\to B$ is surjective (i.e.\ for all $y$ there exists $x$ with $f(x)=y$), then it has a right inverse $g:B\to A$ (i.e.\ $f(g(y))=y$ for all $y$).
+\end{enumerate}
+Number 4 is kind of weird! The inverse should not be computable in general\dots
+
+\subsection{What's going on here?}
+
+Types, unlike propositions, can carry information: you learn \emph{which} specific value it is, not just that one exists. Our encoding of ``surjective'' included extra information:
+\[
+\DTpi{y}{B}{\DTsig{x}{A}{(f\,x\equiv y)}}
+\]
+It requires a specific element $x:A$ to already be chosen for every input $y:B$. This may not be what we want.
+
+What really is a proposition in type theory?
+
+\dfn{Proposition}{
+A \emph{proposition} is a type with at most one inhabitant:
+\[
+\mathsf{Prop}\ \triangleq\ \DTsig{A}{\DTT}{\forall x,y:A.\ x\equiv y}
+\]
+}
+
+We use an operation $\DTtrunc{-}:\DTT\to\mathsf{Prop}$ (\emph{propositional truncation}), and $A\to\DTtrunc{A}$.
+\begin{itemize}
+    \item $\DTtrunc{A}$ is a sort of ``black box'' that erases the specific value.
+\end{itemize}
+{\small (Adapted from a talk by Thorsten Altenkirch.)}
+
+\subsection{Propositions as types, v.2}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{c|c}
+\textbf{Proposition} & \textbf{Type}\\\hline
+$\mathsf{true}$, $\mathsf{false}$ & $1$, $0$\\
+$P$ and $Q$ & $P\times Q$\\
+$P$ or $Q$ & $\DTtrunc{P+Q}$\\
+$P$ implies $Q$ & $P\to Q$\\
+for all $x:A$, $P(x)$ & $\DTpi{x}{A}{P(x)}$\\
+there exists $x:A$ s.t.\ $P(x)$ & $\DTtrunc{\DTsig{x}{A}{P(x)}}$
+\end{tabular}
+\end{center}
+
+\subsection{To truncate, or not to truncate?}
+
+Two versions of propositions-as-types:
+\begin{enumerate}
+    \item Use $\Sigma$, $+$ as-is. The specific value used to prove a statement matters --- \emph{proof-relevant}.
+    \item Invoke propositional truncation $\DTtrunc{A}$ --- \emph{proof-irrelevant}.
+\end{enumerate}
+Much ink has been spilled on which is better, and how best to put it in your type theory. Example: Lean has both ``$+$'' and ``$\vee$'' (which behaves like a truncated $+$).
+
+\section{Inductive types}
+
+{\small Some content adapted from the HoTT book appendix by Carlo Angiuli.}
+
+\subsection{Booleans}
+
+$\mathsf{bool}$ is \emph{inductively defined} by $\mathsf{true}:\mathsf{bool}$ and $\mathsf{false}:\mathsf{bool}$. This means:
+\begin{itemize}
+    \item $\mathsf{true}$ is a $\mathsf{bool}$;
+    \item $\mathsf{false}$ is a $\mathsf{bool}$;
+    \item to define a function $f:\mathsf{bool}\to P$, it suffices to give the values $f(\mathsf{true}):P$ and $f(\mathsf{false}):P$;
+    \item to prove $P(b)$ where $b:\mathsf{bool}$, it suffices to prove $P(\mathsf{true})$ and $P(\mathsf{false})$.
+\end{itemize}
+More generally (the dependent version), to define a function $f:\DTpi{b}{\mathsf{bool}}{P(b)}$, it suffices to give the values $c:P(\mathsf{true})$ and $d:P(\mathsf{false})$.
+
+\paragraph{Formation.}
+\[
+\infr{}{\Gamma\vdash\mathsf{bool}:\DTT}{bool-Form}
+\]
+\paragraph{Introduction.}
+\[
+\infr{}{\Gamma\vdash\mathsf{true}:\mathsf{bool}}{true-Intro}
+\qquad
+\infr{}{\Gamma\vdash\mathsf{false}:\mathsf{bool}}{false-Intro}
+\]
+\paragraph{Elimination.}
+\[
+\infr{
+\begin{array}{c}
+\Gamma,b{:}\mathsf{bool}\vdash P:\DTT\\
+\Gamma\vdash c:\DTsubst{P}{\mathsf{true}}{b}\qquad\Gamma\vdash d:\DTsubst{P}{\mathsf{false}}{b}\\
+\Gamma\vdash e:\mathsf{bool}
+\end{array}}
+{\Gamma\vdash\DTind{\mathsf{bool}}(b.P,c,d,e):\DTsubst{P}{e}{b}}{bool-Elim}
+\]
+\paragraph{Computation.}
+\[
+\infr{\begin{array}{c}\Gamma,b{:}\mathsf{bool}\vdash P:\DTT\\\Gamma\vdash c:\DTsubst{P}{\mathsf{true}}{b}\qquad\Gamma\vdash d:\DTsubst{P}{\mathsf{false}}{b}\end{array}}
+{\Gamma\vdash\begin{cases}
+\DTind{\mathsf{bool}}(b.P,c,d,\mathsf{true})\equiv c:\DTsubst{P}{\mathsf{true}}{b}\\
+\DTind{\mathsf{bool}}(b.P,c,d,\mathsf{false})\equiv d:\DTsubst{P}{\mathsf{false}}{b}
+\end{cases}}{bool-Comp}
+\]
+
+\textbf{Example: booleans.} Let us write $\mathbf{if}\ e\ \mathbf{then}\ c\ \mathbf{else}\ d$ to mean $\DTind{\mathsf{bool}}(\_.P,c,d,e)$ when $P$ is clear from context. Give a term of type
+\[
+A\times B\to\DTpi{b}{\mathsf{bool}}{\mathbf{if}\ b\ \mathbf{then}\ A\ \mathbf{else}\ B}.
+\]
+\emph{Solution:}
+\[
+\lambda p.\,\lambda b.\,\DTind{\mathsf{bool}}\big(x.\ \mathbf{if}\ x\ \mathbf{then}\ A\ \mathbf{else}\ B,\ \pi_1(p),\ \pi_2(p),\ b\big)
+\]
+
+\subsection{Natural numbers}
+
+$\DTnat$ is inductively defined by $0:\DTnat$ and $\DTsucc:\DTnat\to\DTnat$. This means:
+\begin{itemize}
+    \item $0$ is a natural number;
+    \item if $n$ is a natural number, then $\DTsucc(n)$ is a natural number;
+    \item to define a function $f:\DTpi{n}{\DTnat}{P(n)}$, it suffices to give values $z:P(0)$ and $s:P(n)\to P(\DTsucc(n))$.
+\end{itemize}
+
+\paragraph{Formation.}
+\[
+\infr{}{\Gamma\vdash\DTnat:\DTT}{$\mathbb{N}$-Form}
+\]
+\paragraph{Introduction.}
+\[
+\infr{}{\Gamma\vdash 0:\DTnat}{$\mathbb{N}$-Zero}
+\qquad
+\infr{\Gamma\vdash e:\DTnat}{\Gamma\vdash\DTsucc(e):\DTnat}{$\mathbb{N}$-Succ}
+\]
+\paragraph{Elimination.}
+\[
+\infr{
+\begin{array}{c}
+\Gamma,n{:}\DTnat\vdash P:\DTT\\
+\Gamma\vdash z:\DTsubst{P}{0}{n}\qquad\Gamma,n{:}\DTnat,y{:}P\vdash s:\DTsubst{P}{\DTsucc(n)}{n}\\
+\Gamma\vdash e:\DTnat
+\end{array}}
+{\Gamma\vdash\DTind{\DTnat}(n.P,z,n.y.s,e):\DTsubst{P}{e}{n}}{$\mathbb{N}$-Elim}
+\]
+\paragraph{Computation.}
+\begingroup\footnotesize
+\[
+\infr{
+\begin{array}{c}
+\Gamma,n{:}\DTnat\vdash P:\DTT\qquad\Gamma\vdash z:\DTsubst{P}{0}{n}\\
+\Gamma,n{:}\DTnat,y{:}P\vdash s:\DTsubst{P}{\DTsucc(n)}{n}\qquad\Gamma\vdash e:\DTnat
+\end{array}}
+{\Gamma\vdash\left\{\begin{array}{l}
+\DTind{\DTnat}(n.P,z,n.y.s,0)\equiv z:\DTsubst{P}{0}{n}\\[1mm]
+\DTind{\DTnat}(n.P,z,n.y.s,\DTsucc(e))\equiv\\
+\qquad s[e,\ \DTind{\DTnat}(n.P,z,n.y.s,e)/n,y]:\DTsubst{P}{\DTsucc(e)}{n}
+\end{array}\right.}{$\mathbb{N}$-Comp}
+\]
+\endgroup
+
+\medskip
+\textbf{Example: natural numbers.} Define
+\begin{align*}
+\mathsf{double}&\triangleq\lambda n.\,\DTind{\DTnat}(\_.\DTnat,\ 0,\ \_.y.\,\DTsucc(\DTsucc(y)),\ n) &&:\DTnat\to\DTnat\\
+\mathsf{IsEven}&\triangleq\lambda n.\,\DTind{\DTnat}(\_.\DTT,\ 1,\ \_.y.\,\mathrm{not}(y),\ n) &&:\DTnat\to\DTT
+\end{align*}
+Note that, by the computation rule for $\DTnat$,
+\begin{align*}
+\mathsf{double}(0)&\equiv 0 & \mathsf{double}(\DTsucc(n))&\equiv\DTsucc(\DTsucc(\mathsf{double}(n)))\\
+\mathsf{IsEven}(0)&\equiv 1 & \mathsf{IsEven}(\DTsucc(n))&\equiv\mathrm{not}(\mathsf{IsEven}(n))
+\end{align*}
+Prove that $\mathsf{double}$ always returns an even number. (On the board!)
+
+\subsection{Inductively-defined equality type}
+
+We can inductively define type families (functions into $\DTT$) too! We want a type $a=b$ of ``evidence that $a$ and $b$ are equal''. The type family $=_A\ :\ A\to A\to\DTT$ is inductively defined by $\DTrefl$:
+\begin{itemize}
+    \item $\DTrefl(a)$ is a proof of $a=_Aa$, for any $a:A$;
+    \item to define a function $f:\forall x\,y.\ \DTpi{p}{x=_Ay}{P(x,y,p)}$, it suffices to give the value $r:\forall x.\ P(x,x,\DTrefl(x))$.
+\end{itemize}
+
+\paragraph{Formation.}
+\[
+\infr{\Gamma\vdash A:\DTT\qquad\Gamma\vdash a:A\qquad\Gamma\vdash b:A}{\Gamma\vdash a=_Ab:\DTT}{$=$-Form}
+\]
+\paragraph{Introduction.}
+\[
+\infr{\Gamma\vdash A:\DTT\qquad\Gamma\vdash a:A}{\Gamma\vdash\DTrefl_a:a=_Aa}{$=$-Intro}
+\]
+\paragraph{Elimination.}
+\[
+\infr{
+\begin{array}{c}
+\Gamma,x{:}A,y{:}A,p{:}x=_Ay\vdash P:\DTT\\
+\Gamma,z{:}A\vdash c:P[z,z,\DTrefl_z/x,y,p]\\
+\Gamma\vdash a:A\qquad\Gamma\vdash b:A\qquad\Gamma\vdash e:a=_Ab
+\end{array}}
+{\Gamma\vdash\DTind{=_A}(x.y.p.P,\ z.c,\ a,b,e):P[a,b,e/x,y,p]}{$=$-Elim}
+\]
+\paragraph{Computation.}
+\[
+\infr{
+\Gamma,x{:}A,y{:}A,p{:}x=_Ay\vdash P:\DTT\qquad
+\Gamma,z{:}A\vdash c:P[z,z,\DTrefl_z/x,y,p]\qquad
+\Gamma\vdash a:A}
+{\Gamma\vdash\DTind{=_A}(x.y.p.P,\ z.c,\ a,a,\DTrefl_a)\equiv c[a/z]:P[a,a,\DTrefl_a/x,y,p]}{$=$-Comp}
+\]
+
+\subsection{Watch out for the different kinds of equality}
+
+\begin{itemize}
+    \item \emph{Literally the same syntax tree} --- we essentially never care about this, so it does not even get a symbol.
+    \item Equal according to the inference rules defining the judgment $\Gamma\vdash e\equiv e':A$ --- \emph{definitional} (or \emph{judgmental}) equality.
+    \item Proved equal using the equality type $a=_Ab$ --- \emph{propositional} equality.
+\end{itemize}
+\textbf{Example.} In the context $b:\mathsf{bool}$, we have $b\not\equiv\mathbf{if}\ b\ \mathbf{then}\ \mathsf{true}\ \mathbf{else}\ \mathsf{false}$. But there is a proof $e:b=_{\mathsf{bool}}\mathbf{if}\ b\ \mathbf{then}\ \mathsf{true}\ \mathbf{else}\ \mathsf{false}$.
+
+\subsection{More on equality types}
+
+This is just one of several possible ways of defining a type of ``evidence that $a$ and $b$ are equal'':
+\begin{itemize}
+    \item Axiom J vs.\ Axiom K vs.\ Leibniz equality vs.\ observational equality vs.\ setoid type theory vs.\ cubical equality\dots
+\end{itemize}
+``What is the best equality type'' has been the \#1 type theory research problem of the 21st century.
+
+\subsection{Inductive types --- takeaway}
+
+Nearly every new type you might want can be defined inductively.
+\begin{itemize}
+    \item $\mathsf{bool}$ is inductively defined by $\mathsf{true}$ and $\mathsf{false}$;
+    \item $\DTnat$ is inductively defined by $0$ and $\DTsucc$;
+    \item $=_A$ is inductively defined by $\DTrefl$;
+    \item anything you can define by a grammar;
+    \item anything you can define by a set of inference rules.
+\end{itemize}
+
+\subsection{Curry--Howard correspondence --- takeaway}
+
+\begin{itemize}
+    \item Use your programming language as a theorem prover.
+    \item Propositions-as-types.
+    \item Proofs-as-programs.
+    \item Defining types inductively is a general way to obtain all kinds of fancy types: both types that represent propositions and types that do not.
+\end{itemize}

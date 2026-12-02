@@ -1,0 +1,254 @@
+\chapter{Submodularity and Minimization}
+
+In these notes, we introduce submodular functions, give examples, and explain how they can be minimized in polynomial time via the Lovász extension. The notes are based on a mix of the following resources:
+\begin{itemize}
+    \item Last year's notes written by Moran Feldman and Justin Ward who were postdocs at EPFL and are now faculty at the Open University and Queen Mary University, respectively.
+    \item The notes
+    \begin{itemize}
+        \item \texttt{https://www.cs.princeton.edu/courses/archive/fall16/cos521/Lectures/lec16.pdf} by Pravesh Kothari (Princeton) which in turn are based on the notes
+        \item \texttt{http://people.csail.mit.edu/moitra/docs/6854notes13.pdf} by Ankur Moitra (MIT).
+    \end{itemize}
+\end{itemize}
+
+\section{Introduction to Set Functions and Submodularity}
+
+In this lecture we want to start our discussion on set functions with the focus on submodular functions. Let us begin with defining what a set function is.
+
+\dfn{Set function}{
+A set function $f : 2^N \to \mathbb{R}$ is a function assigning a real value to every subset $S\subseteq N$ of a given ground set $N$.
+}
+
+Many examples of set functions can be interpreted as a measure of the value we think a collection of items has. We have already seen some examples of set functions ``in disguise,'' when considering weighted optimization problems. For example, in the maximum weight matching problem we have a graph $G=(V,E)$, and a non-negative weight $w_e$ for each edge $e\in E$ and want to find a maximum weight set $M$ of edges from $E$ that form a matching in $G$. We can think of this as the problem of maximizing the set function:
+\[
+f(M) = \sum_{e\in M} w_e
+\]
+subject to the constraint that $M$ is a matching of $G$. Here, the value of a collection $M$ is simply the sum of the individual value of each of its elements. That is, each element $e$ has some inherent value $w_e$ that does not depend on the other elements we choose in $M$. In many settings, however, the value of an item may depend on whether we have already selected some other item(s). For example: consider a pair of shoes. The amount you would pay for the left shoe alone is not very large compared to the amount you would pay for both shoes together. In the other direction, suppose you are building a coin (or stamp, or Pokémon) collection. Once you have a coin of a particular type, the value of adding another coin of the same type is not so large anymore. In the rest of the lecture, we consider these types of item interactions in more detail. In particular, submodularity is a generalization of the sort of item dependencies captured in the second example above. Formally, we have the following.
+
+\dfn{Submodular function}{
+A set function $f$ is \emph{submodular} if
+\[
+f(A) + f(B) \ge f(A\cup B) + f(A\cap B)
+\]
+holds for all $A,B\subseteq N$.
+}
+
+In order to get more intuition about submodularity, let's think about how the value of a single item may change.
+
+\dfn{Marginal contribution}{
+Given a set function $f$, a set $S\subseteq N$ and an element $u\in N$ the \emph{marginal contribution} of $u$ to $S$ w.r.t.\ $f$ is defined as
+\[
+f(u\mid S) = f(S\cup\{u\}) - f(S).
+\]
+}
+
+If we interpret $f$ as assigning a value to collections of items, then $f(u\mid S)$ is precisely how much extra value we would gain by taking element $u$ when we had already taken all elements in $S$. Using this definition, we can give an alternative definition of submodular functions.
+
+\mlenma{Diminishing returns}{
+A set function $f$ is submodular if and only if for all $A\subseteq B\subseteq N$ and each $u\in N\setminus B$ the following holds:
+\[
+f(u\mid A) \ge f(u\mid B).
+\]
+}
+
+\pf{Proof of the lemma}{
+First suppose that $f$ is submodular and consider two sets $A\subseteq B$. We will show that $f(u\mid A)\ge f(u\mid B)$. Consider the sets $A\cup\{u\}$ and $B$. According to submodularity we have:
+\begin{align*}
+f(A\cup\{u\}) + f(B) &\ge f(A\cup\{u\}\cup B) + f((A\cup\{u\})\cap B) \\
+f(A\cup\{u\}) + f(B) &\ge f(\{u\}\cup B) + f(A) \\
+f(A\cup\{u\}) - f(A) &\ge f(\{u\}\cup B) - f(B) \\
+f(u\mid A) &\ge f(u\mid B)
+\end{align*}
+where in the second line, we have used that $A\subseteq B$.
+
+Now, let us assume $f(u\mid A)\ge f(u\mid B)$ for all $u$ and all $A\subseteq B$. We will show that $f$ must be submodular. Consider any two sets $C,D\subseteq N$. Let $h$ be the number of elements in $D\setminus C = \{d_1,d_2,\dots,d_h\}$. Also let $D_i = \{d_j : 1\le j\le i\}$. Then,
+\begin{align*}
+f(D) - f(C\cap D) &= \sum_{i=1}^h f((C\cap D)\cup D_i) - f((C\cap D)\cup D_{i-1}) \\
+&= \sum_{i=1}^h f\big(d_i \mid (C\cap D)\cup D_{i-1}\big) \\
+&\ge \sum_{i=1}^h f\big(d_i \mid (C\cup D_{i-1})\big) \\
+&= \sum_{i=1}^h f(D_i\cup C) - f(D_{i-1}\cup C) \\
+&= f(C\cup D) - f(C).
+\end{align*}
+Note that $D_0=\emptyset$, $D_h = D\setminus C$ and that the first and last sums are telescopic. Hence, the first and last equalities hold. The other equalities follow by the definition of the marginal contribution. The inequality holds by assumption, since $(C\cap D)\cup D_{i-1}\subseteq C\cup D_{i-1}$. Rearranging, we get $f(C)+f(D)\ge f(C\cup D)+f(C\cap D)$, as desired.
+}
+
+The alternative characterization given by the lemma above gives us some better intuition about submodularity. It says that a set function $f$ is submodular if and only if the marginal value of an element $u$ with respect to some set $S$ can only decrease (or stay the same) as more elements are chosen in $S$. That is, submodularity captures the common economic notion of \emph{diminishing returns}. In some sense, submodularity can be thought of as a discrete analogue of concavity, since it implies that the ``discrete derivative'' $f(e\mid S)$ is non-increasing in $S$.
+
+\subsection{Examples of submodular functions}
+
+There are plentiful examples of useful and interesting submodular functions. Here we give some of our favorites. For the first three, we prove submodularity. For the remaining, we leave that as an exercise.
+\begin{itemize}
+    \item Our first example is the function measuring the size of a cut in a graph $G=(V,E)$ induced by $(S,V\setminus S)$. Formally, we consider the ground set $V$ and define the function $\delta : 2^V\to\mathbb{R}$ by
+    \[
+    \delta(S) = |\{(u,v) : u\in S,\ v\in V\setminus S\}|
+    \]
+    for every subset of nodes $S\subseteq V$. To see that $\delta$ is submodular we want to measure the marginal contribution. Let $E(v,T)$ be the number of edges between some node $v$ and a set of nodes $T$.
+    \[
+    \delta(v\mid S) = E(v, V\setminus(S\cup\{v\})) - E(v,S)
+    \]
+    Observe that the first term on the right is decreasing in $S$ while the second term is increasing in $S$. Thus, the entire right hand side is decreasing in $S$. This proves the submodularity (via the ``diminishing returns'' definition given by the lemma above).
+
+    \item Consider a finite collection of sets $T_1,T_2,\dots,T_n$, where each $T_i\subseteq N$ is a finite set. We consider the ground set $N=\{1,2,\dots,n\}$ and set function $c : 2^N\to\mathbb{R}$ by:
+    \[
+    c(S) = \Big|\bigcup_{i\in S} T_i\Big|,
+    \]
+    for every $S\subseteq N$. Intuitively $c$ measures the number of elements from $N$ contained in the union of the sets specified by (indices from) $S$. This kind of function is often referred to as a \emph{coverage function}. To show that $c$ is submodular we (again) analyze the marginal contribution of a set $T_i$:
+    \[
+    c(i\mid S) = \Big|T_i\cup\bigcup_{j\in S}T_j\Big| - \Big|\bigcup_{j\in S}T_j\Big| = \Big|T_i\setminus\bigcup_{j\in S}T_j\Big|.
+    \]
+    The last term is decreasing in $S$ which, as in the previous case, proves submodularity.
+
+    \item Let $M=(X,\mathcal{I})$ be a matroid on ground set $X$. The rank function $r : 2^X\to\mathbb{R}$ of the matroid is defined by $r(A) = \max_{I\in\mathcal{I},\,I\subseteq A}|I|$ for every $A\subseteq X$. That is, $r(A)$ is the size of a maximal independent set containing only the elements in $A$. We will show that $r$ is submodular. Consider any two subsets $A$ and $B$ of $X$. Let $C$ be any maximal independent set of $M$ contained in $A\cap B$. By the matroid augmentation axiom, we can extend $C$ to a maximal independent set $D$ contained in $A\cup B$. Then:
+    \[
+    r(A\cup B) + r(A\cap B) = |D| + |C| \le |D\cap(A\cup B)| + |D\cap(A\cap B)| = |D\cap B| + |D\cap A| \le r(B) + r(A).
+    \]
+    The penultimate equality follows from the inclusion-exclusion principle, and the last inequality follows since both $D\cap B$ and $D\cap A$ must be independent (as they are subsets of an independent set $D$) and are contained in $B$ and $A$, respectively.
+
+    \item When summarizing data the utility function is often submodular. This is for the same reason as in the previous coin collection example. Suppose e.g.\ you wish to summarize all the photos of animals in Switzerland. It is better to select one goat and one horse than two horses or two goats. This is exactly the diminishing returns property.
+
+    \item Another example is influence maximization: suppose you wish to select $k$ persons to give free samples to in order to launch your product. You wish to select $k$ persons that have the maximum influence: they tell the most people about the product. As you will see in the exercise session, this can again be modeled as the problem of maximizing a submodular function subject to a cardinality constraint.
+
+    \item Our final example is from information theory. Let $x_1,x_2,\dots,x_n$ be discrete random variables. For any $A\subseteq[n]$, let $H(A)$ be the joint entropy of the variables $\{x_i\}_{i\in A}$. In other words,
+    \[
+    H(A) = -\sum_a \Pr\big[\{x_i\}_{i\in A}=a\big]\log\Big(\Pr\big[\{x_i\}_{i\in A}=a\big]\Big).
+    \]
+    One can see that $H$ is a submodular function.
+\end{itemize}
+
+\section{Submodular function minimization}
+
+Next, we will start concerning ourselves with some algorithmic problems concerning submodular functions. Since we will want that our algorithms are efficient, a first issue is how the examined submodular function is given to us as part of the input. Clearly, providing the value of such a function for every possible subset of the ground set $N$ might require a lot of space (exponential in $|N|$), while nearly every interesting problem concerning submodular functions suddenly becomes trivial, as we can go over all subsets of $N$ in linear time and find the one that satisfies the requirements of the examined problem (e.g.\ if we are interested in minimizing a submodular function, we can find the subset of $N$ with the minimum value). Also the space requirement $2^{|N|}$ is unreasonable in most settings.
+
+Therefore, from now on we will assume that $f$ is given in the form of access to an \emph{oracle}, i.e., for every $S\subseteq N$ we can in constant time query the value $f(S)$. That is, the encoding of $f$ is not considered part of the input.
+
+We have already developed some intuition that submodularity is like a discrete form of concavity. Strangely enough, we now show that it is also connected to convexity. The first problem we will examine is called \emph{unconstrained submodular function minimization}, which is the problem of finding some $S\subseteq N$ on which $f$ takes its minimum value:
+\[
+f(S) = \min_{S'\subseteq N} f(S').
+\]
+As we will see, this is a quite rare case of a problem of substantial interest that we can solve exactly in polynomial time. The way we will do this is by showing that it is equivalent to finding the global minimum of a certain convex continuous function, a problem we can solve using the so-called ellipsoid method in polynomial time. To be more precise, in order to minimize a (bounded) convex function $g$ with the ellipsoid method\footnote{Recall that a function $g$ is convex if $g(\lambda x+(1-\lambda)y)\le\lambda g(x)+(1-\lambda)g(y)$ for all $\lambda\in[0,1]$ and inputs $x$ and $y$.}, it is sufficient to solve the following problem: given an input $x$, either decide that $x$ is an optimal solution or, if not, compute a (sub)gradient $\nabla g(x)$ in polynomial time. To use this framework, we need to extend $f$ from a discrete function to a continuous function.
+
+\subsection{Lovász Extension}
+
+We want to use the general framework for minimizing a convex function to solve the problem of minimizing a submodular function $f : 2^N\to\mathbb{R}$. To do this, we will define an extension $\hat f$ of $f$. The definition itself makes sense for an arbitrary set function $f : 2^N\to\mathbb{R}$. However, $\hat f$ will be convex if and only if $f$ is submodular.
+
+First, we think of $f : 2^N\to\mathbb{R}$ as $f : \{0,1\}^n\to\mathbb{R}$ by associating a set $S$ with its $0$--$1$ indicator from $\{0,1\}^n$ where $n=|N|$. We shall also let $N=[n]=\{1,2,\dots,n\}$ and interchangeably use $[n]$ and $N$ for the ground set.
+
+\dfn{Lovász extension}{
+Let $f : \{0,1\}^n\to\mathbb{R}$. Define $\hat f : [0,1]^n\to\mathbb{R}$, the \emph{Lovász extension} of $f$, by
+\[
+\hat f(z) = \mathop{\mathbb{E}}_{\lambda\sim[0,1]}\big[f(\{i : z_i\ge\lambda\})\big] \qquad\text{for every } z\in[0,1]^n,
+\]
+where $\lambda\sim[0,1]$ denotes a uniformly random sample from the interval $[0,1]$.
+}
+
+Why is $\hat f$ an extension of $f$? Let $z\in\{0,1\}^n$. Then notice that for any $\lambda\in(0,1]$, $\{i\mid z_i\ge\lambda\}=S$ where $S=\{i\mid z_i=1\}$. Thus $\hat f$ agrees with $f$ over the hypercube (all $0$--$1$ points) and is some kind of average of $f$ at fractional points.
+
+We can in fact explicitly find out this averaging representation of $\hat f(z)$. To do this, we define a ``chain'' of sets associated with any $z\in[0,1]^n$. For simplicity of notation, assume that $z_0=1\ge z_1\ge z_2\ge\dots\ge z_n\ge 0=z_{n+1}$. Let $S_i$ for any $i\in[n]\cup\{0\}$ equal $\{1,2,\dots,i\}$. Then, $S_0=\emptyset\subseteq S_1\subseteq S_2\subseteq\dots\subseteq S_n=[n]$.
+
+Further notice that if $\lambda\in(z_{i+1},z_i]$ (the probability of which is equal to $z_i-z_{i+1}$) for any $i\in[n]\cup\{0\}$, then $\{j\mid z_j\ge\lambda\}=S_i$. Thus,
+\begin{equation}
+\hat f(z) = \sum_{i=0}^n (z_i - z_{i+1})\, f(S_i). \label{eq:lovasz-chain}
+\end{equation}
+In particular, we can evaluate $\hat f$ at any $z$ efficiently and we only need $n+1$ calls to the evaluation oracle.
+
+\subsection{Lovász Extension is Convex iff $f$ is Submodular}
+
+The key result that allows us to minimize submodular functions in polynomial time is the following:
+
+\thm{Convexity of the Lovász extension}{
+Let $\hat f$ be the Lovász extension of $f : \{0,1\}^n\to\mathbb{R}$. Then, $\hat f$ is convex iff $f$ is submodular.
+}
+
+\pf{Proof of the theorem}{
+We will only show the ``if'' part -- that is, if $f$ is submodular then $\hat f$ is convex. This is what is needed for our minimization algorithm. The proof is a neat application of LP Duality and is a reminder that duality is not only useful in algorithm design but also a powerful method of arguing structural properties especially in situations where one can define the quantity of interest as the optimum value of a linear program.
+
+We will assume that $f(\emptyset)=0$. This is without loss of generality as otherwise we can define a new function $f' = f-f(\emptyset)$ which satisfies $f'(\emptyset)=0$ and is just a shifted version of $f$.
+
+In the definition of the Lovász extension, we have an explicit formula. We now give a second definition of the same function as an optimum of a linear program. Specifically, for $z\in[0,1]^n$ and $f$, the submodular function above, consider the following linear program (with exponentially many constraints):
+\begin{align*}
+g(z) = \max_x\ & z^\top x \\
+\text{subject to: } & \sum_{i\in S}x_i\le f(S) \qquad \forall S\subseteq N \\
+& \sum_{i\in N}x_i = f(N).
+\end{align*}
+We will call it the primal (P) program. Our main claim is that $g(z)=\hat f(z)$ for every $z\in[0,1]^n$. In other words, the LP optimum above is an alternate definition of $\hat f(z)$.
+
+To see why this helps, we observe that $g$ is convex. The idea is simple and general: the maximum of a linear function over a convex set is always convex. Concretely, for $0\le\lambda\le 1$ and $z_1,z_2\in[0,1]^n$, observe that
+\[
+g(\lambda z_1+(1-\lambda)z_2) = \max_x\big(\lambda z_1^\top x+(1-\lambda)z_2^\top x\big) \le \lambda\max_x z_1^\top x+(1-\lambda)\max_x z_2^\top x = \lambda g(z_1)+(1-\lambda)g(z_2),
+\]
+where the maximum is taken over the $x$'s that are feasible to the above linear program (P).
+
+Thus, proving $\hat f=g$ completes the proof. To show this, we will use weak duality. Verify that the dual linear program (D) to (P) is given by:
+\begin{align*}
+\min\ & \sum_{S\subseteq N} y_S f(S) \\
+\text{subject to: } & \sum_{S\ni i} y_S = z_i \qquad \forall i\in N \\
+& y_S\ge 0 \qquad \forall S\subsetneq N.
+\end{align*}
+How does this help us? For a fixed $z\in[0,1]^n$, we want to prove that the optimum value of (P) is $\hat f(z)$. We will do this by ``guessing'' the optimal solutions to (P) and (D) (you'll see why it's intuitive to guess these solutions, especially when you know what we want to prove). Given such a guess, how do we verify that they are indeed optimal?
+
+By weak duality, for any $x$ feasible for (P) and $y$ feasible for (D), $z^\top x\le\sum_{S\subseteq N}y_S f(S)$. So if our guesses $x^*$ for (P) and $y^*$ for (D) happen to satisfy $z^\top x^*=\sum_{S\subseteq N}y^*_S f(S)$, then $x^*$ and $y^*$ have to be optimal solutions for the respective linear programs as any better solution will violate weak duality!
+
+For notational convenience, assume (without loss of generality by relabeling coordinates) that $z_0=1\ge z_1\ge z_2\ge\dots\ge z_n\ge 0=z_{n+1}$. Further, let $S_i$ for any $i\in[n]\cup\{0\}$ equal $\{1,2,\dots,i\}$. We define $x^*$ by $x^*_i = f(S_i)-f(S_{i-1})$ for every $i\in[n]$ and $y^*$ by:
+\[
+y^*_S = \begin{cases} z_i - z_{i+1} & \text{for } S=S_i \text{ with } i\in[n] \\ 0 & \text{otherwise.}\end{cases}
+\]
+We now make four claims about $x^*$ and $y^*$ which will complete the proof. First, we establish that $z^\top x^*=\hat f(z)$.
+}
+
+\clm{$z^\top x^*=\hat f(z)$}{}{
+$z^\top x^* = \hat f(z)$.
+}
+
+Next, we claim that the weak duality condition is satisfied by equality for $x^*$ and $y^*$.
+
+\clm{Weak duality holds with equality}{}{
+$z^\top x^* = \sum_{S\subseteq N}y^*_S f(S)$.
+}
+
+And finally,
+
+\clm{$y^*$ is feasible for (D)}{}{
+$y^*$ is feasible for (D).
+}
+
+\clm{$x^*$ is feasible for (P)}{}{
+$x^*$ is feasible for (P).
+}
+
+Using our discussion from above, the above claims complete the proof. Let us now verify them one by one. First,
+\begin{align}
+z^\top x^* &= \sum_{i=1}^n z_i\cdot\big(f(S_i)-f(S_{i-1})\big) \label{eq:c1}\\
+&= \sum_{i=0}^n (z_i-z_{i+1})f(S_i) \label{eq:c2}\\
+&= \sum_{S\subseteq N}y^*_S f(S). \label{eq:c3}
+\end{align}
+Equation~\eqref{eq:c2} along with~\eqref{eq:lovasz-chain} establishes Claim~1. Equation~\eqref{eq:c3} establishes Claim~2. Let us now proceed to Claims~3 and~4.
+
+\pf{Proof of Claim 3}{
+Observe that $y^*$ has all non-negative entries because $z_i\ge z_{i+1}$ for every $i$. Further, for any $i$,
+\[
+\sum_{S:S\ni i}y^*_S = \sum_{j\ge i}y^*_{S_j} = (z_i-z_{i+1})+(z_{i+1}-z_{i+2})+\dots+(z_{n-1}-z_n)+(z_n-z_{n+1}) = z_i-z_{n+1} = z_i,
+\]
+as required. This establishes that $y^*$ is feasible for (D).
+}
+
+\pf{Proof of Claim 4}{
+Observe that $\sum_{i\in[n]}x^*_i=\sum_{i\le n}\big(f(S_i)-f(S_{i-1})\big)=f([n])-f(\emptyset)=f([n])$ using that $f(\emptyset)=0$. Let $S\subsetneq[n]$. Then, we must show that $\sum_{i\in S}x^*_i\le f(S)$. We will argue this by induction on the size of the set $S$. The base case trivially holds as $f(\emptyset)=0\ge\sum_{i\in\emptyset}x^*_i$. Let us now prove the inductive case (observe that so far we haven't used the submodularity of $f$ -- this is the part of the argument where it comes in).
+
+Let $i$ be the largest index in $S$. By definition of submodularity, $f(S)+f(S_{i-1})\ge f(S\cup S_{i-1})+f(S\cap S_{i-1})=f(S_i)+f(S\setminus\{i\})$ which can be rearranged to
+\[
+f(S)\ge f(S_i)-f(S_{i-1})+f(S\setminus\{i\}) = x^*_i+f(S\setminus\{i\}) \ge \sum_{i\in S}x^*_i,
+\]
+where we used the inductive hypothesis in the final inequality. This completes the proof of Claim~4.
+}
+
+\subsection{Some remarks}
+
+\begin{itemize}
+    \item The arguments presented in these notes present the ``core'' of why we can minimize submodular functions efficiently. To obtain faster algorithms than that given by the Ellipsoid method is a very active research area.
+    \item Using the Ellipsoid method, one can in fact show that we can in polynomial time minimize the Lovász extension subject to (polynomially) many inequalities.
+    \item In contrast, maximizing a submodular function generalizes the max cut problem and is thus NP-hard.
+    \item In the proof of the theorem above, we showed that the Lovász extension equals the optimum value to the linear program (P). By strong duality, we also have that it equals the optimum value of the dual (D). One can see that this implies that the Lovász extension is the \emph{convex closure} of $f$. The convex closure $f^-$ of $f$ is a function $f^- : [0,1]^n\to\mathbb{R}$ such that, if $D^-(z)$ for $z\in[0,1]^n$ is a distribution on subsets of $N$ with marginal probabilities given by $z$ (i.e.\ $\Pr_{S\sim D^-(z)}[u\in S]=z_u$) which minimizes
+    \[
+    \mathop{\mathbb{E}}_{S\sim D^-(z)}[f(S)]
+    \]
+    then $f^-(z)=\mathbb{E}_{S\sim D^-(z)}[f(S)]$.
+\end{itemize}

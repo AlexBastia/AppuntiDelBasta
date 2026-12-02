@@ -106,14 +106,350 @@ Run $k$ independent copies (independent hash functions) in parallel and output t
 \]
 Each copy uses $O(\log n)$ bits for the hash function and $O(\log\log n)$ bits for $z$, so the total space is $O(\log(1/\delta)\log n)$.
  
-%--------------------------------------------------------------------
-\section{Summary}
- 
+\section{The AMS $F_2$ Estimator}
+
+In this lecture we start by stating the streaming algorithm for distinct elements and then provide the analysis (last lecture notes). We then see a classic streaming algorithm by Alon, Matias, and Szegedy~\cite{AMS} for estimating the $\ell_2$ norm of the frequency vector. Recall the streaming setting that we consider:
 \begin{itemize}
-  \item Streaming algorithms handle massive data with severely limited memory and time.
-  \item Misra--Gries gives deterministic frequency estimates (error at most $m/k$) and solves \textsc{Frequent} and \textsc{Majority} with a second pass.
-  \item One-pass algorithms typically need randomization and approximation: build an unbiased estimator, then bound the variance to get high-probability guarantees.
-  \item Hash functions are a crucial tool, as seen in the \textsc{Distinct-Elements} algorithm together with the median trick.
+    \item The input is a long stream $\sigma = \langle a_1, a_2, \dots, a_m\rangle$ consisting of $m$ elements where each element takes a value from the universe $[n] = \{1,\dots,n\}$.
+    \item Our central goal is to process the input stream (going from left to right) using a small amount of space $s$, i.e., to use $s$ bits of random-access memory while calculating (approximately) some interesting function/statistics $\varphi(\sigma)$.
 \end{itemize}
- 
+
+In this lecture, we are again interested in calculating statistics based on the frequency vector $\mathbf{f} = (f_1,\dots,f_n)$ of the stream, where $f_i = |\{j : a_j = i\}|$ is the number of elements of value $i$. Note that $f_1 + f_2 + \cdots + f_n = m$. In particular, we want to estimate the second moment
+\[
+F_2 = \sum_{i=1}^n f_i^2 .
+\]
+
+\subsection{Naive attempt: downsampling}
+
+Since we are dealing with a ``big data'' problem, we may first downsample the input into a smaller length, then we calculate the second moment of the down sample and we use it to estimate the second moment of the original input. Consider the following set of two inputs.
+\begin{gather*}
+1, 2, 3, 4, \dots, n \\
+\underbrace{1,1,\dots,1}_{m \text{ times}}, \underbrace{2,2,\dots,2}_{m \text{ times}}, \dots, \underbrace{n/m, n/m, \dots, n/m}_{m \text{ times}}
+\end{gather*}
+where $m = \Omega(\sqrt{n})$. Observe that any downsample of the first sequence gives completely distinct numbers, and any downsample of the second sequence of size $O(\sqrt{n})$ also gives almost distinct numbers with a high probability. So, any streaming algorithm that is based on downsampling sees almost the same thing, i.e., completely distinct elements, in both cases. However, the second moment of the first sequence is $n$ and the second moment of the second one is $O(n^{3/2})$, so we don't expect a streaming algorithm based on downsampling to size at most $O(\sqrt{n})$ to obtain an estimate better than $\sqrt{n}$ of the true second moment.
+
+\subsection{AMS Sketch}
+
+Let us first define $k$-wise independent family of hash functions.
+
+\dfn{$k$-wise independent hash functions}{
+A family of hash functions $\mathcal{H} = \{h : [n] \to U\}$ is \emph{$k$-wise independent} if for any $k$ distinct elements $(x_1,\dots,x_k) \in [n]^k$ and any numbers $(u_1,\dots,u_k) \in U^k$, we have:
+\[
+\Pr_{h \in \mathcal{H}}\left[h(x_1) = u_1 \wedge \cdots \wedge h(x_k) = u_k\right] = \left(\frac{1}{|U|}\right)^k .
+\]
+}
+
+\medskip
+\begin{center}
+\fbox{\begin{minipage}{0.85\textwidth}
+\textbf{Initialization:}
+\begin{enumerate}
+    \item[(1)] Pick a 4-wise independent hash function $h : [n] \to \{-1,+1\}$.
+    \item[(2)] Let $\sigma_i = h(i)$ so $\sigma \in \{-1,1\}^n$.
+    \item[(3)] Let $Z = 0$.
+\end{enumerate}
+\textbf{Process element of value $i$:} $Z = Z + \sigma_i$
+
+\textbf{Output:} $Z^2$
+\end{minipage}}
+\end{center}
+\medskip
+
+Note that at the end of the algorithm we have that $Z = \sum_{i=1}^n f_i \sigma_i$. As for distinct elements, it is crucial to bound the expected value and variance of $Z^2$ in the above algorithm. We start by proving that it is an unbiased estimator.
+
+\clm{Unbiased estimator}{}{
+\[
+\mathbb{E}[Z^2] = \|\mathbf{f}\|_2^2 .
+\]
+}
+
+\pf{Proof of the claim}{
+\begin{align*}
+\mathbb{E}[Z^2] &= \mathbb{E}\Big[\Big(\sum_{i\in[n]} \sigma_i f_i\Big)^2\Big] \\
+&= \mathbb{E}\Big[\sum_{i,j\in[n]} \sigma_i\sigma_j f_i f_j\Big] \\
+&= \mathbb{E}\Big[\sum_{i\in[n]} \sigma_i^2 f_i^2\Big] + \mathbb{E}\Big[\sum_{i\neq j\in[n]} \sigma_i\sigma_j f_i f_j\Big] \\
+&= \mathbb{E}\Big[\sum_{i\in[n]} f_i^2\Big] + \sum_{i\neq j\in[n]} \mathbb{E}[\sigma_i]\,\mathbb{E}[\sigma_j]\, f_i f_j \\
+&= \|\mathbf{f}\|_2^2 .
+\end{align*}
+}
+
+Next we bound the variance of the output (to later apply Chebyshev's inequality).
+
+\clm{Variance bound}{}{
+\[
+\mathrm{Var}[Z^2] \le 2\|\mathbf{f}\|_2^4 .
+\]
+}
+
+\pf{Proof of the claim}{
+Recall that one can compute the variance of a random variable using the following formula:
+\[
+\mathrm{Var}[Z^2] = \mathbb{E}[Z^4] - (\mathbb{E}[Z^2])^2 .
+\]
+Therefore, let us first compute $\mathbb{E}[Z^4]$.
+\[
+Z^4 = \Big(\sum_{i\in[n]} \sigma_i f_i\Big)\Big(\sum_{j\in[n]} \sigma_j f_j\Big)\Big(\sum_{k\in[n]} \sigma_k f_k\Big)\Big(\sum_{l\in[n]} \sigma_l f_l\Big)
+\]
+Let us consider several types of terms:
+\begin{itemize}
+    \item all the indexes are equal $i=j=k=l$: $\displaystyle\sum_{i\in[n]} \sigma_i^4 f_i^4 = \sum_{i\in[n]} f_i^4$
+    \item the indexes are matched $2$ by $2$: $\displaystyle\binom{4}{2}\sum_{i<j} \sigma_i^2\sigma_j^2 f_i^2 f_j^2 = 6\sum_{i<j} f_i^2 f_j^2$
+    \item terms with a single (unmatched) multiplier: in this case, since the value $\mathbb{E}[\sigma_i] = 0$ for any $1 \le i \le n$, then the coefficient of such terms are zero. (Here we use that our hash function is 4-wise independent.)
+\end{itemize}
+Therefore, $\mathbb{E}[Z^4] = \sum_{i\in[n]} f_i^4 + 6\sum_{i<j} f_i^2 f_j^2$. So the variance of $Z^2$ is:
+\begin{align*}
+\mathrm{Var}[Z^2] &= \mathbb{E}[Z^4] - (\mathbb{E}[Z^2])^2 \\
+&= \sum_{i\in[n]} f_i^4 + 6\sum_{i<j} f_i^2 f_j^2 - \Big(\sum_i f_i^2\Big)^2 \\
+&= \sum_i f_i^4 + 6\sum_{i<j} f_i^2 f_j^2 - \sum_i f_i^4 - 2\sum_{i<j} f_i^2 f_j^2 \\
+&= 4\sum_{i<j} f_i^2 f_j^2 \\
+&\le 2\Big(\sum_i f_i^2\Big)^2 \\
+&= 2\|\mathbf{f}\|_2^4 .
+\end{align*}
+}
+
+We have $\mathbb{E}[Z^2] = \|\mathbf{f}\|_2^2$ and $\mathrm{Var}[Z^2] \le 2\|\mathbf{f}\|_2^4$. Now we improve the precision of the estimate by repeating the algorithm for a sufficient number of times (independently) and using the average as an estimate.
+
+\medskip
+\begin{center}
+\fbox{\begin{minipage}{0.85\textwidth}
+\begin{enumerate}
+    \item[(1)] For $t = \frac{6}{\epsilon^2}$, maintain $t$ i.i.d.\ copies of the above algorithm. Let $Z_1^2, Z_2^2, \dots, Z_t^2$ be the output of these copies.
+    \item[(2)] Let $\tilde{Z}^2 = \frac{1}{t}\sum_{i=1}^t Z_i^2$.
+    \item[(3)] Output $\tilde{Z}^2$.
+\end{enumerate}
+\end{minipage}}
+\end{center}
+\medskip
+
+By linearity of expectation, we have $\mathbb{E}[\tilde{Z}^2] = \|\mathbf{f}\|_2^2$. However, the variance becomes smaller. In particular, the variance of the estimate is now $\frac{\mathrm{Var}(Z^2)}{t} \le \frac{2}{t}\|\mathbf{f}\|_2^4$. By Chebyshev's inequality we get
+\begin{align*}
+\Pr\left[\left|\tilde{Z}^2 - \|\mathbf{f}\|_2^2\right| > \epsilon\|\mathbf{f}\|_2^2\right]
+&\le \frac{\left(\frac{2}{t}\right)\cdot\|\mathbf{f}\|_2^4}{\epsilon^2\|\mathbf{f}\|_2^4} \\
+&\le \frac{2}{t\epsilon^2} \\
+&\le \frac{1}{3}.
+\end{align*}
+
+\subsection{AMS sketch and the Johnson--Lindenstrauss lemma}
+
+We just constructed an algorithm for approximating the $L_2$ norm of a vector $x \in \mathbb{R}^n$ using the AMS sketch, given a stream of updates to entries of $x$. We generated a random matrix $A \in \mathbb{R}^{m\times n}$ by independently and uniformly sampling each entry $A_{ij}$ from $\{1,-1\}$. We then proved that $\forall \epsilon > 0$, if the dimension $m = O(\frac{1}{\epsilon^2})$, then $\forall x \in \mathbb{R}^n$:
+\[
+\Pr\left[\left|\|Ax\|_2^2 - m\|x\|_2^2\right| > \epsilon m\|x\|_2^2\right] < \frac{1}{3}.
+\]
+This implies that with probability at least $\frac{2}{3}$, $(1-\epsilon)\|x\|_2 \le \left\|\frac{1}{\sqrt{m}}Ax\right\|_2 \le (1+\epsilon)\|x\|_2$ -- this follows because for any $0<\epsilon<1$, $\sqrt{1+\epsilon} < 1+\epsilon$ and $\sqrt{1-\epsilon} > 1-\epsilon$.
+
+\subsubsection{Sketch using a Gaussian distribution}
+
+We consider another sketch $A \in \mathbb{R}^{m\times n}$, where $\forall\, 1\le i,j\le n$, $A_{ij} \sim \mathcal{N}(0,1)$. Examining the conditions imposed on the $A$'s coefficients in the last lecture, we notice that both still hold:
+\begin{enumerate}
+    \item $\mathbb{E}[A_{ki}A_{kj}] = 0$, $\forall i\neq j$, $1\le k\le m$ because the variables are independent.
+    \item $\mathbb{E}[A_{ik}^2] = 1$, $\forall\, 1\le i\le m$, $1\le k\le n$ by definition.
+\end{enumerate}
+The new sketch has an additional property: for $1\le i\le n$, $(Ax)_i = \sum_{j=1}^n A_{ij}x_j \sim \mathcal{N}(0,\|x\|_2^2)$. This is known as the \emph{$2$-stability} of the Gaussian distribution.
+
+Most importantly, it is possible to prove a strong Chernoff-type concentration inequality for $\|Ax\|_2$. Specifically, $\|Ax\|_2^2 = \sum_{i=1}^m (Ax)_i^2 = \sum_{i=1}^m y_i^2$, $y_i \sim \mathcal{N}(0,\|x\|_2^2)$ follows a $\chi^2$ with $m$ degrees of freedom. The following bound holds for this distribution:
+\[
+\Pr\left[\left|\|Ax\|_2^2 - m\|x\|_2^2\right| > \epsilon m\|x\|_2^2\right] < e^{-C\epsilon^2 m} \quad\text{for a constant } C>0 .
+\]
+
+\subsubsection{Johnson--Lindenstrauss lemma}
+
+\mlenma{Johnson--Lindenstrauss}{
+For any $\epsilon \in (0,\frac{1}{2})$, $\forall x_1,\dots,x_n \in \mathbb{R}^d$, there exists $M \in \mathbb{R}^{m\times d}$ with $m = O(\frac{1}{\epsilon^2}\log n)$ such that for all $1\le i,j\le n$:
+\[
+(1-\epsilon)\|x_i - x_j\|_2 \le \|Mx_i - Mx_j\|_2 \le (1+\epsilon)\|x_i - x_j\|_2 .
+\]
+}
+
+\textbf{Remark.} This is a statement about dimensionality reduction. The dimension to which the $\mathbb{R}^d$ vectors are reduced, $m$, does not depend on $d$, only on the number of vectors.
+
+\pf{Proof of the Johnson--Lindenstrauss lemma}{
+Fix two indices $i\neq j$ and let $y^{ij} = x_i - x_j$ and $M = \frac{1}{\sqrt{m}}A$, where $A \in \mathbb{R}^{m\times d}$ has i.i.d.\ elements sampled from $\mathcal{N}(0,1)$. By the previous result and setting $m = \frac{4}{C\epsilon^2}\log n$:
+\[
+\Pr\left[\left|\|My^{ij}\|_2^2 - \|y^{ij}\|_2^2\right| > \epsilon\|y^{ij}\|_2^2\right] < e^{-C\epsilon^2 m} = e^{-C\epsilon^2\frac{4}{C\epsilon^2}\log n} = \frac{1}{n^4}.
+\]
+Next, by taking the union bound:
+\begin{align*}
+\Pr\left[\exists i\neq j,\ \left|\|My^{ij}\|_2^2 - \|y^{ij}\|_2^2\right| > \epsilon\|y^{ij}\|_2^2\right]
+&\le \sum_{i\neq j}\Pr\left[\left|\|My^{ij}\|_2^2 - \|y^{ij}\|_2^2\right| > \epsilon\|y^{ij}\|_2^2\right] \\
+&< \binom{n}{2}\frac{1}{n^4} \\
+&< \frac{1}{n^2}.
+\end{align*}
+Therefore $\Pr\left[\forall i\neq j,\ \left|\|Mx_i - Mx_j\|_2^2 - \|x_i - x_j\|_2^2\right| \le \epsilon\|x_i - x_j\|_2^2\right] > 1 - \frac{1}{n^2}$. The probability is taken w.r.t.\ the law of $M$, which allows us to conclude the existence of at least one matrix $M$ satisfying the desired inequality.
+}
+
+\textbf{Remark.} The bound for $m$ is optimal, as proved by a very recent result Larsen--Nelson'16.
+
+\section{Locality Sensitive Hashing}
+
+Today we are going to cover a cool topic called locality sensitive hashing with the useful application of nearest neighbor search.
+
+These notes are basically the lecture notes of Lecture 6 in Shayan Oveis Gharan's course ``CSE 521: Design and Analysis of Algorithms I'' available at \texttt{http://courses.cs.washington.edu/courses/cse521/17wi/}.
+
+We start with a reduction of the nearest neighbor search (NNS) problem to that of finding a locality sensitive hashing function as invented in~\cite{IM98}.
+
+\subsection{Introduction to the Nearest Neighbor Search Problem}
+
+The NNS problem is as follows: Suppose $P \subset \mathbb{R}^d$ is a set of $n$ points. Given any $q \in \mathbb{R}^d$ find
+\[
+\min_{p\in P} \mathrm{dist}(p,q).
+\]
+The distance here could be any arbitrary distance function; in this lecture we will talk more about $\ell_1$ or $\ell_2$ distances even though the machinery that we describe can be generalized to a variety of distance functions. Some applications include: web search, document search, or clustering -- these are all situations in which knowing how ``far'' an object is from other objects tells us important information.
+
+A naive solution would be to store all of the points and simply loop over all $p\in P$ to find the minimum distance. This takes $O(n\cdot d)$ time and space, which is not good. Ideally we would like to have a query time that is sublinear in $n$; we may allow for a super-linear amount of memory to store the data structure.
+
+If $d=1$ we could pre-process the points by sorting them and then finding the distance minimizing point would simply reduce to binary searching for $p$ in a list, and returning the closest of the two adjacent elements in the list. This takes $O(\log n)$ query time and $O(n)$ bits of memory.
+
+Extending the pre-processing idea to higher dimensions $d$ leads to what are known as $k$-d trees: here the idea is to partition the space by using coordinate-aligned planes chosen appropriately for the data at hand. Unfortunately $k$-d trees generally fail to beat the naive approach when $d = \Omega(\log n)$. It turns out that in all known approaches the size of the data structure (or the query-time) grows exponentially in $d$.
+
+The main underlying difficulty is the well-known fact in high dimensions, which is usually referred to as the ``curse of dimensionality''. Suppose we partition the space by a grid where each cell is a cube of side length $a$. Then, a cube of side length $a$ randomly positioned in the space intersects $2^d$ many cells of the grid. This phenomenon essentially implies that a NNS algorithm based on $k$-d trees takes time $O(2^d)$ in expectation to look into all of the nearby cells of a query point to find the closest point.
+
+\subsection{Reducing to Approximate Nearest Neighbors Search}
+
+We now describe the idea of~\cite{IM98}. Firstly, instead of solving the exact problem we will look for approximate solutions. That is, instead of finding the closest point $p$ to a query point $q$, we are happy to find a point $p\in P$ such that
+\[
+\mathrm{dist}(p,q) \le c\cdot\min_{s\in P}\mathrm{dist}(s,q),
+\]
+where $c>1$ is the approximation factor of our algorithm. As we will see the memory and the query time of our algorithm will be a function of $c$.
+
+So, let us define the approximate NNS problem. For $c>1$, $r>0$, the $\mathrm{ANNS}(c,r)$ is defined as follows: Given a set of points $P$, construct a data structure such that for any query point $q$, if there is a point $p$ such that $\mathrm{dist}(p,q)\le r$, it returns a point $p'$ such that
+\[
+\mathrm{dist}(p',q) \le c\cdot r.
+\]
+
+It is not hard to see that we can give a $c$ approximation to the nearest neighbor search problem using the solution to $\mathrm{ANNS}(c,r)$. In fact, all we need to do is to guess $\min_{p\in P}\mathrm{dist}(p,q)$ up to a multiplicative factor of $1\pm\epsilon$. By an appropriate scaling assume
+\[
+\mathrm{diam}(P) = \max_{p,p'\in P}\mathrm{dist}(p,p') \le 1.
+\]
+Also, suppose $\delta>0$ is the minimum possible distance for all pairs of points in our dataset. Roughly speaking, $1/\delta$ can represent the bit precision of the data points stored in our system. We solve $\mathrm{ANNS}(c(1-\epsilon), r)$ for the following values of $r$,
+\[
+\delta,\ (1+\epsilon)\delta,\ (1+\epsilon)^2\delta,\ \dots,\ 1.
+\]
+We report the minimal value of $r$ for which we find a point at distance $c(1-\epsilon)$ of $q$. This reduction imposes an additional $O(\log\frac{1}{\delta})$ overhead to the query time and the memory of our algorithm. This is because we need to maintain a separate data structure for each possible value of $r$ in the above sequence.
+
+\subsection{Locality Sensitive Hashing functions}
+
+From now on we only focus on the $\mathrm{ANNS}(c,r)$. The main interesting idea of~\cite{IM98} is a reduction from this problem to the design of a locality sensitive hash (LSH) function. Roughly speaking, an LSH is a hash function which is sensitive to distance. Ideally, we would like to have a hash function that maps ``close points'' to the same value with a high probability and maps ``far points'' to different values. To be more precise, if $\mathrm{dist}(p,q)\le r$ we want them to map to the same value, with a high probability, and if $\mathrm{dist}(p,q) > c\cdot r$ we want them to map to different values with a high probability. Let us give a formal definition.
+
+Let $U$ be the universe that contains the points $P$. Examples of $U$ are $\mathbb{R}^d$ and all binary vectors $\{0,1\}^d$ with $d$ coordinates.
+
+\dfn{Locality sensitive hashing}{
+Suppose we have a family of functions $\mathcal{H} = \{h : U\to\mathbb{Z}\}$ of maps from the universe $U$ to the set of integers $\mathbb{Z}$; we say $\mathcal{H}$ is $(r, c\cdot r, p_1, p_2)$-LSH if for all $p,q\in U$:
+\begin{align*}
+\mathrm{dist}(p,q) \le r &\implies \Pr[h(p)=h(q)] \ge p_1 \\
+\mathrm{dist}(p,q) \ge c\cdot r &\implies \Pr[h(p)=h(q)] \le p_2
+\end{align*}
+where the probabilities are over $h\sim\mathcal{H}$.
+}
+
+Ideally, we want to have $p_1 \gg p_2$, but as we see this highly depends on the magnitude of $c$. The main idea in the reduction of~\cite{IM98} is that even if $p_1$ is slightly larger than $p_2$ it is possible to use many independently chosen functions from $\mathcal{H}$ to boost $p_1$ to a number close to $1$ and $p_2$ to $1/n$.
+
+Before describing the reduction, let us give an example of LSH for binary vectors. We will see more examples in the exercise session and homework. Suppose $P\subseteq\{0,1\}^d$ with Manhattan distance function
+\[
+\mathrm{dist}(p,q) = \|p-q\|_1,
+\]
+i.e., $\mathrm{dist}(p,q)$ is the number of coordinates at which $p$ and $q$ have different bits. Consider the family $\mathcal{H} := \{h_i\}_{i=1}^d$ where
+\[
+h_i(p) = p_i
+\]
+is the $i$th bit of $p$. Then observe that for each $p,q\in\{0,1\}^d$
+\[
+\Pr[h(p)=h(q)] = \frac{\#\text{ bits in common}}{\text{total bits}} = \frac{d-\|p-q\|_1}{d} = 1-\frac{\|p-q\|_1}{d}.
+\]
+Therefore,
+\[
+\Pr[h(p)=h(q)] =
+\begin{cases}
+\ge 1-\frac{r}{d} \approx e^{-r/d} & \text{if } \mathrm{dist}(p,q)\le r \\[1mm]
+\le 1-\frac{c\cdot r}{d} \approx e^{-c\cdot r/d} & \text{if } \mathrm{dist}(p,q)\ge c\cdot r
+\end{cases}.
+\]
+So, $\mathcal{H}$ is $(r, c\cdot r, e^{-r/d}, e^{-c\cdot r/d})$-LSH.
+
+\subsection{Reduction to LSH}
+
+Now let us discuss the reduction from $\mathrm{ANNS}(c,r)$ to LSH. Well, if we had a $(r,c\cdot r,p_1,p_2)$-LSH family such that $p_1\approx 1$ and $p_2\approx 0$ we could solve the problem as follows: We start by choosing a function $h\sim\mathcal{H}$ uniformly at random and we store $h(p)$ for all points in $P$. Given a query point $q$, we compute $h(q)$ and see if there is any point $p\in P$ where $h(p)=h(q)$. Note that we can do the lookup in $O(1)$ time using a hash table as we discussed in previous lectures. Now, first consider a point $p$ such that $\mathrm{dist}(p,q)\le r$. In that case we have $h(p)=h(q)$ with probability $p_1\approx 1$ and so the algorithm finds $p$. On the other hand, any point $p$ such that $\mathrm{dist}(p,q)>c\cdot r$ satisfies $h(p)=h(q)$ with probability $p_2\approx 0$ and so we will have few (close to none) unwanted collisions.
+
+Thus, at least intuitively, we only need to show that if we are given an $(r,c\cdot r,p_1,p_2)$-LSH family with the assumption $p_1>p_2$, then we can boost it to get $p_1\approx 1$ and $p_2\approx 0$.
+
+We do this boosting in two steps. First, we just try to make $p_2$ small. To do this it suffices to take $k$ independent hash functions from $\mathcal{H}$, and hash each point $p\in P$ to a $k$-dimensional vector,
+\[
+h(p) = [h_1(p),\dots,h_k(p)].
+\]
+Then, by the independence of $h_1,\dots,h_k$, for any two points $p,q$,
+\[
+\mathrm{dist}(p,q)\ge c\cdot r \implies \Pr[h(p)=h(q)] \le p_2^k.
+\]
+But this doesn't help us increase $p_1$. In fact, the above hash function maps two close points to the same vector with probability at least $p_1^k$. How do we do this? We choose $\ell$ independent copies of the above $k$-dimensional hash function, $f_1,f_2,\dots,f_\ell$, for a sufficiently large $\ell$, with high probability there is an $i$ such that $f_i(p)=f_i(q)$. Assume,
+\begin{align*}
+f_1(p) &= [h_{1,1}(p),\dots,h_{1,k}(p)] \\
+&\ \,\vdots \\
+f_\ell(p) &= [h_{\ell,1}(p),\dots,h_{\ell,k}(p)]
+\end{align*}
+It follows that if $\mathrm{dist}(p,q)\le r$, then
+\begin{align*}
+\Pr[\exists i \mid f_i(p)=f_i(q)] &= 1-\Pr[\forall i,\ f_i(p)\neq f_i(q)] \\
+&= 1-\Pr[f_i(p)\neq f_i(q)]^\ell \\
+&\ge 1-(1-p_1^k)^\ell .
+\end{align*}
+The details of the algorithm are described in Algorithm~1.
+
+Next, we describe how to tune the parameters $k,\ell$. We choose $k$ such that $p_2^k = 1/n$. Also, assume
+\begin{equation}
+p_1 = p_2^{\rho}, \label{eq:lsh-rho}
+\end{equation}
+for some $\rho<1$. As we will see $\rho$ is the main parameter that determines the running time/memory of our algorithm. We choose $\ell\propto n^{\rho}\ln n$.
+
+Fix a query point $q$; it follows by linearity of expectation that for any $i$,
+\[
+\mathbb{E}\left[\#p : \mathrm{dist}(p,q)>c\cdot r,\ f_i(p)=f_i(q)\right] \le n\cdot p_2^k \le 1.
+\]
+Summing up over all $i$, in expectation there are $O(\ell)$ points in our data set which map to the same hash value as $q$ for some $i$. This implies an overhead of $O(\ell)$ in the query time.
+
+On the other hand, if $\mathrm{dist}(p,q)\le r$ for some $p\in P$, then
+\[
+\Pr[\exists i : f_i(p)=f_i(q)] \ge 1-(1-p_1^k)^\ell = 1-(1-p_2^{\rho k})^\ell = 1-(1-n^{-\rho})^\ell \approx 1-e^{-\ell n^{-\rho}} = 1-1/n.
+\]
+In summary, for any point $p$ at distance at most $r$, our algorithm outputs $p$ with probability at least $1-1/n$. The algorithm in expectation had $O(\ell\cdot d)$ overhead to examine $O(\ell)$ points at distance more than $c\cdot r$ from $q$.
+
+\medskip
+\begin{center}
+\fbox{\begin{minipage}{0.9\textwidth}
+\textbf{Algorithm 1: LSH Algorithm}
+
+\textbf{Preprocessing:}\\
+Choose $k\cdot\ell$ functions $h_{1,1},\dots,h_{\ell,k}$ uniformly at random from $\mathcal{H}$.\\
+Construct $\ell$ hash tables; for all $1\le i\le\ell$ store $f_i(p) = (h_{i,1}(p),\dots,h_{i,k}(p))$ for all $p\in P$ in the $i$-th hash table.
+
+\textbf{Query($q$):}\\
+\textbf{for} $i = 1\to\ell$ \textbf{do}\\
+\hspace*{1em} Compute $f_i(q)$.\\
+\hspace*{1em} Go over all points $p$ where $f_i(p)=f_i(q)$. As soon as we find a point $p$ with $\mathrm{dist}(p,q)\le c\cdot r$, return and output $p$.\\
+\textbf{end for}
+\end{minipage}}
+\end{center}
+\medskip
+
+We remark that, as we are only interested in solving the $\mathrm{ANNS}(c,r)$ problem (and not the problem of finding all close points), the above algorithm stops after finding a single element of distance at most $c\cdot r$, i.e., after inspecting in expectation $O(\ell)$ elements in total.
+
+\subsection{Space and Time Complexity of the Reduction}
+
+The algorithm needs to maintain $O(\ell)$ hash tables. In each hash table we need to store $n=|P|$ hash values where each value is a $k$ dimensional vector. So, the space complexity of the algorithm is
+\[
+O(\ell\cdot n\cdot k) = O\Big(n^{1+\rho}\ln n\,\frac{\log n}{\log(1/p_2)}\Big),
+\]
+since $\ell = O(n^{\rho}\ln n)$ and $k = O\big(\frac{\log n}{\log(1/p_2)}\big)$.
+
+We now analyze the query time. For any query point $q$ we need to spend $O(\ell\cdot k)$ time to compute $f_i(q)$ for all $1\le i\le\ell$. For any candidate close point $p$ we spend $O(d)$ time to calculate $\mathrm{dist}(p,q)$. In expectation we examine $O(\ell)$ far points that we do not want to output (points $p$ such that $\mathrm{dist}(p,q)>c\cdot r$). So, the total query time (for computing hash functions and inspecting $O(\ell)$ far points) is
+\[
+O(\ell\cdot k + d\cdot\ell) = O\Big(n^{\rho}\ln(n)\Big(\frac{\log n}{\log(1/p_2)} + d\Big)\Big).
+\]
+Ignoring lower order terms, the algorithm runs with memory $O(n^{1+\rho})$ and query time $O(n^{\rho})$.
+
+Let us calculate $\rho$ for the binary vector example that we described at the beginning. Recall that $\rho$ is chosen such that $p_2^{\rho}=p_1$, so
+\[
+\rho = \frac{\ln\frac{1}{p_1}}{\ln\frac{1}{p_2}} = \frac{r/d}{c\cdot r/d} = \frac{1}{c}.
+\]
+For example, if $c=2$, we need $O(n^{1.5})$ to store hash tables and we have $O(\sqrt{n})$ query time. As we see the query time (and memory) get significantly better as we increase $c$. In practice, we may tune the parameter $c$ based on the amount of resources available to us.
+
+It has been a very active area of research to design the best of LSH functions for many metrics. In the exercise session and homework, we design LSH functions for some distances.
 % \end{document}

@@ -1,0 +1,670 @@
+\chapter{Exceptions, Scope and Continuations}
+
+% Local helpers (providecommand never overrides anything already defined in the project).
+% Code listings that must appear inside \ex{..}{..} are stored in boxes, because
+% verbatim cannot be used directly in a macro argument (each box is filled with lrbox and shown with \usebox).
+\providecommand{\KCPS}[1]{\mathcal{CPS}[\![#1]\!]}
+\providecommand{\KD}[1]{\mathcal{D}[\![#1]\!]}
+\providecommand{\Kif}[3]{\kw{if0}\ #1\ \kw{then}\ #2\ \kw{else}\ #3}
+\providecommand{\Klet}[3]{\kw{let}\ #1=#2\ \kw{in}\ #3}
+\providecommand{\Ktry}[3]{\kw{try}\ #1\ \kw{with}\ #2\Rightarrow #3}
+\providecommand{\Kraise}{\kw{raise}\ }
+\providecommand{\Kcallcc}{\kw{callcc}\ }
+\providecommand{\Kthrow}{\kw{throw}\ }
+\providecommand{\Kcont}[1]{\kw{cont}(#1)}
+\providecommand{\Kid}{\mathsf{id}}
+\providecommand{\Kclo}[2]{\langle #1,\,#2\rangle}
+\newsavebox{\KbxOcamlFind}
+\newsavebox{\KbxFactD}
+\newsavebox{\KbxFactK}
+\newsavebox{\KbxProduct}
+\newsavebox{\KbxBack}
+\newsavebox{\KbxTrees}
+\newsavebox{\KbxGenUse}
+
+%==========================================================================================
+\section{Introduction}
+
+This week is about control: the order in which a program does things, and what happens to the rest of the program when something unusual happens. We will consider three questions.
+\begin{itemize}
+    \item What does it mean to raise an exception, and how does the language locate the handler?
+    \item What if free variables in functions were not looked up by finding the nearest enclosing binder to the function definition, but the one closest to the call site?
+    \item Can we explain these features by definitional translation into a simpler language, such as the $\lambda$-calculus?
+\end{itemize}
+To answer them, we will use \emph{continuations} and a technique called \emph{continuation-passing style} (CPS). In this lecture, we define exceptions and dynamic scope, and then we define CPS and use it to explain both of them.
+
+\section{Evaluation contexts, revisited}
+
+We work with the call-by-value $\lambda$-calculus with numbers, arithmetic operators $\oplus\in\{+,*\}$, a conditional on zero, and $\kw{let}$:
+\[
+\begin{array}{rcl}
+e & ::= & x\mid n\mid e_1\oplus e_2\mid\lambda x.\,e\mid e_1\,e_2\\
+  &     & \mid\Kif{e}{e_1}{e_2}\mid\Klet{x}{e_1}{e_2}\\
+v & ::= & n\mid\lambda x.\,e\\
+E & ::= & \hole\mid E\,e\mid v\,E\mid E\oplus e\mid v\oplus E\\
+  &     & \mid\Kif{E}{e_1}{e_2}\mid\Klet{x}{E}{e}
+\end{array}
+\]
+Recall that an \emph{evaluation context} $E$ is an expression with a single hole $\hole$, and that $E[e]$ is $E$ with $e$ plugged into the hole. The semantics is given by one rule for contexts and one rule for each kind of redex:
+\[
+\begin{gathered}
+\infr{e\to e'}{E[e]\to E[e']}{Context}
+\qquad
+\infr{}{\Klet{x}{v}{e}\to e\{v/x\}}{Let}\\[4mm]
+\infr{}{(\lambda x.\,e)\,v\to e\{v/x\}}{$\beta$-Reduction}\\[4mm]
+\infr{n=n_1\oplus n_2,\ \text{for }\oplus\in\{+,*\}}{n_1\oplus n_2\to n}{Arith}\\[4mm]
+\infr{}{\Kif{0}{e_1}{e_2}\to e_1}{IfZero}\\[4mm]
+\infr{n\neq0}{\Kif{n}{e_1}{e_2}\to e_2}{IfNonZero}
+\end{gathered}
+\]
+A closed expression that is not a value, and is not stuck, can be written as $E[r]$, where $r$ is a redex and $E$ is the context around it.
+
+\ex{Evaluation context of a redex}{
+$(\lambda x.\,x+1)\,(2+3)$ is $E[2+3]$ for the context $E=(\lambda x.\,x+1)\,\hole$.
+}
+
+Intuitively, $E$ is the part of the program that is waiting for the result of the redex --- i.e., the \emph{rest of the program}. In this example, $E$ says: take the result of the redex, call it $x$, and add $1$ to it. Here the redex produces $5$, so the whole program computes $5+1=6$. A \emph{continuation}, which we define below, is a function that does what the context does.
+
+\section{Exceptions}
+
+\subsection{Motivation}
+
+Suppose that something goes wrong deep inside a computation: a key is not in a table, a file is not there, or the input is malformed. We could abort the program, but that is too drastic. We could return an error code, but then every function between the error and the place that can handle it has to check for it and pass it along. A better solution, in most languages, is to \emph{raise an exception}, which abandons the current computation and jumps to the nearest enclosing handler.
+
+\begin{lrbox}{\KbxOcamlFind}\begin{minipage}{0.9\linewidth}\footnotesize
+\begin{verbatim}
+let rec find k = function
+  | [] -> raise Not_found
+  | (k', v) :: rest -> if k = k' then v else find k rest
+
+let lookup k l = try find k l with Not_found -> 0
+\end{verbatim}
+\end{minipage}\end{lrbox}
+\ex{Exceptions in OCaml}{
+\noindent\usebox{\KbxOcamlFind}
+}
+
+\subsection{Syntax and semantics}
+
+We add two constructs to the language. For simplicity, we assume that an exception carries a number:
+\[
+e::=\cdots\mid\Kraise e\mid\Ktry{e_1}{x}{e_2}
+\]
+The expression $\Kraise e$ evaluates $e$ to a value $v$, abandons the computation around it up to the nearest enclosing $\kw{try}$, and sends $v$ to that $\kw{try}$. The expression $\Ktry{e_1}{x}{e_2}$ evaluates $e_1$. If $e_1$ evaluates to a value $v$, then that is the result. If $e_1$ raises an exception with value $v$, then the result is $e_2$ with $x$ bound to $v$.
+
+\ex{Where the handler is}{
+$\Ktry{(1+\Kraise 2)}{x}{x+10}$ evaluates to $12$, while $1+(\Ktry{\Kraise 2}{x}{x+10})$ evaluates to $13$, since the addition is outside of the $\kw{try}$.
+}
+
+To give the semantics, we need to say which part of the context is discarded when an exception is raised. We extend $E$ with $\Kraise E$ and $\Ktry{E}{x}{e}$, so that we can evaluate the argument of a $\kw{raise}$ and the body of a $\kw{try}$. We also define \emph{handler-free contexts} $F$, which are the contexts that do not have a $\kw{try}$ around the hole:
+
+\dfn{Handler-free contexts}{
+\[
+\begin{array}{rcl}
+E & ::= & \cdots\mid\Kraise E\mid\Ktry{E}{x}{e}\\
+F & ::= & \hole\mid F\,e\mid v\,F\mid F\oplus e\mid v\oplus F\\
+  &     & \mid\Kif{F}{e_1}{e_2}\mid\Klet{x}{F}{e}\mid\Kraise F
+\end{array}
+\]
+}
+
+We add two computation rules:
+\[
+\infr{}{\Ktry{v}{x}{e}\to v}{TryValue}
+\]
+\[
+\infr{}{\Ktry{F[\Kraise v]}{x}{e}\to e\{v/x\}}{TryRaise}
+\]
+The first rule says that a $\kw{try}$ is not needed once its body has produced a value. The second rule says that if, inside the body of a $\kw{try}$, we are about to evaluate $\Kraise v$, and there is no other $\kw{try}$ in between (which is what the handler-free context $F$ ensures), then the whole $\kw{try}$ steps to the handler, with $v$ substituted for $x$. Note that the context $F$ is \emph{discarded}, and that the handler runs in the context of the $\kw{try}$, not in the context of the $\kw{raise}$. If there is no enclosing $\kw{try}$, then the expression $F[\Kraise v]$ is stuck. We call this an \emph{uncaught exception}.
+
+\subsection{Types}
+
+Suppose we have types $\tau::=\mathbf{int}\mid\tau_1\to\tau_2$. A $\kw{raise}$ never returns a value, so it can have any type:
+\[
+\infr{\Gamma\vdash e:\mathbf{int}}{\Gamma\vdash\Kraise e:\tau}{T-Raise}
+\qquad\qquad
+\infr{\Gamma\vdash e_1:\tau\qquad\Gamma,x:\mathbf{int}\vdash e_2:\tau}{\Gamma\vdash\Ktry{e_1}{x}{e_2}:\tau}{T-Try}
+\]
+Preservation continues to hold. Progress needs to be modified to account for exceptions:
+
+\thm{Progress with exceptions}{
+If $\vdash e:\tau$, then $e$ is a value, or $e\to e'$ for some $e'$, or $e=F[\Kraise v]$ for some handler-free context $F$ and value $v$.
+}
+
+In other words, an uncaught exception is a new way for a well-typed program to stop, and the type system does not rule it out. Java can rule some of them out with \emph{checked exceptions}, which are a simple type-and-effect system. Languages such as Rust and Go do not use exceptions for ordinary errors. Instead, a function returns a result that encodes either success or an error, such as $\mathtt{Result}\langle T,E\rangle$ in Rust, and the caller must handle it.
+
+\subsection{Examples}
+
+\ex{Exceptions}{
+Here is a program with a $\kw{raise}$ in the middle of an addition:
+\[
+\begin{aligned}
+&\Ktry{(1+\Kraise(20+1))}{x}{x+x}\\
+\to\ &\Ktry{(1+\Kraise 21)}{x}{x+x}\ \to\ 21+21\ \to\ 42
+\end{aligned}
+\]
+The first step uses \rn{Context}, with $E=\Ktry{(1+\Kraise\hole)}{x}{x+x}$, to evaluate the argument of $\kw{raise}$. The second step uses \rn{TryRaise}, with $F=1+\hole$. Note that the addition of $1$ is never performed.
+
+\medskip
+If there are several handlers, the innermost one is used. Moreover, the handler runs outside of its own $\kw{try}$, so if it raises an exception, an enclosing handler catches it:
+\begin{align*}
+&\Ktry{(1+(\Ktry{\Kraise 10}{y}{\Kraise(y+1)}))}{x}{x+100}\\
+\to\ &\Ktry{(1+\Kraise(10+1))}{x}{x+100}\\
+\to\ &\Ktry{(1+\Kraise 11)}{x}{x+100}\\
+\to\ &11+100\ \to\ 111
+\end{align*}
+
+\medskip
+Exceptions also cross function boundaries. In
+\[
+\Klet{f}{\lambda y.\,\Kraise y}{\Ktry{f\,3}{x}{x+1}}
+\]
+the text of $f$ does not mention any handler. After the call, the expression $\Kraise 3$ appears inside the $\kw{try}$, so the result is $4$. So the handler that catches an exception depends on who called the function. It is found in the call stack, not in the text of the program.
+
+\medskip
+The handler has to be on the stack at the time of the raise. In
+\[
+(\lambda x.\,\Ktry{x}{y}{y+1})\,(\Kraise 5)
+\]
+the argument is evaluated before the call, when the $\kw{try}$ is not yet active, so the exception is uncaught. And in
+\[
+(\Ktry{(\lambda x.\,\Kraise x)}{y}{y+1})\ 3
+\]
+the $\kw{try}$ returns the function, and is gone by the time that the function is called, so again the exception is uncaught.
+}
+
+\section{Dynamic scope}
+
+\subsection{Lexical scope}
+
+We have just seen that the handler for an exception is found in the call stack. Now let us consider the same idea for variables.
+
+\ex{Lexical scope}{
+Consider the program
+\[
+\Klet{x}{1}{\Klet{f}{\lambda y.\,x+y}{\Klet{x}{10}{f\,2}}}
+\]
+Note that $\Klet{x}{e_1}{e_2}$ behaves like $(\lambda x.\,e_2)\,e_1$. With the substitution semantics that we have been using, by the time that $f$ is called, $1$ has been substituted for $x$ in the body of $f$, so the call computes $(\lambda y.\,1+y)\,2$, which evaluates to $3$.
+}
+
+In this semantics, a variable refers to the nearest binding in the text of the program. This is called \emph{lexical} or \emph{static} scope.
+
+\subsection{Dynamic scope}
+
+What if the body of $f$ looked up $x$ when $f$ is called? Then the nearest binding of $x$ at the time of the call is the one for $10$, and the program above evaluates to $12$.
+
+\dfn{Dynamic scope}{
+In \emph{dynamic scope}, a variable refers to the most recent binding at run time, i.e., the nearest binding in the call stack.
+}
+
+Substitution cannot express dynamic scope, because it resolves variables when a function is defined. To define both kinds of scope, we use a semantics with \emph{environments}, as in a typical interpreter. An environment $\rho::=\cdot\mid\rho,x\mapsto v$ maps variables to values, and the judgment $\rho\vdash e\Downarrow v$ says that $e$ evaluates to $v$ in the environment $\rho$. The rules for numbers, variables ($\rho\vdash x\Downarrow\rho(x)$), and arithmetic are the same in both semantics, and so is the rule for $\kw{let}$:
+\[
+\rul{\rho\vdash e_1\Downarrow v\qquad\rho,x\mapsto v\vdash e_2\Downarrow v'}{\rho\vdash\Klet{x}{e_1}{e_2}\Downarrow v'}
+\]
+The difference is in functions and calls. With lexical scope, a function evaluates to a \emph{closure}, written $\Kclo{\lambda x.\,e}{\rho}$, which pairs the function with the environment in which it was defined, so values are $v::=n\mid\Kclo{\lambda x.\,e}{\rho}$:
+\[
+\rul{}{\rho\vdash\lambda x.\,e\Downarrow\Kclo{\lambda x.\,e}{\rho}}
+\]
+\[
+\rul{\rho\vdash e_1\Downarrow\Kclo{\lambda x.\,e}{\rho'}\qquad\rho\vdash e_2\Downarrow v\qquad\rho',x\mapsto v\vdash e\Downarrow v'}{\rho\vdash e_1\,e_2\Downarrow v'}
+\]
+With dynamic scope, a function evaluates to itself, $v::=n\mid\lambda x.\,e$, and the body runs in the environment of the caller:
+\[
+\rul{}{\rho\vdash\lambda x.\,e\Downarrow\lambda x.\,e}
+\]
+\[
+\rul{\rho\vdash e_1\Downarrow\lambda x.\,e\qquad\rho\vdash e_2\Downarrow v\qquad\rho,x\mapsto v\vdash e\Downarrow v'}{\rho\vdash e_1\,e_2\Downarrow v'}
+\]
+So the only difference is the environment in which the body $e$ is evaluated: $\rho'$, where the function was defined, or $\rho$, where it was called.
+
+Dynamic scope was the original behavior of Lisp, and it is still in use.
+\begin{itemize}
+    \item Common Lisp has ``special'' variables, declared with \texttt{defvar}.
+    \item Perl has \texttt{local}, in addition to the lexical \texttt{my}.
+    \item In Bash, variables declared \texttt{local} in a function are visible to the functions that it calls.
+    \item Racket has \emph{parameters}, which are bound with \texttt{parameterize}.
+    \item Emacs Lisp used dynamic scope by default, and has lexical scope as an option.
+\end{itemize}
+The main reason to use dynamic scope is that it provides \emph{implicit parameters}: a setting, such as the current output port or the locale, that many functions need, but that we do not want to pass explicitly through every call. And, as we have just seen, exception handlers are dynamically scoped.
+
+\subsection{Why lexical scope ``won''}
+
+Lexical scope has a property that dynamic scope lacks: programs that differ only in the names of their bound variables behave in the same way. That is, $\lambda x.\,e$ and $\lambda z.\,e\{z/x\}$ are interchangeable. (This is the renaming requirement that we put on equality in Homework 10, and the reason why our substitution function has to avoid capture.) Under dynamic scope, this fails:
+
+\ex{Renaming a bound variable}{
+\[
+\begin{array}{lll}
+\Klet{x}{1}{\Klet{f}{\lambda y.\,x}{(\lambda x.\,f\,0)\,5}} & \text{lexical: }1 & \text{dynamic: }5\\[1mm]
+\Klet{x}{1}{\Klet{f}{\lambda y.\,x}{(\lambda z.\,f\,0)\,5}} & \text{lexical: }1 & \text{dynamic: }1
+\end{array}
+\]
+The only difference between the two programs is the name of a bound variable in the last function.
+}
+
+Under dynamic scope, renaming a local variable can change the behavior of other functions, which makes local reasoning impossible, since the meaning of a function depends on its callers. It also makes it unsafe for a compiler to inline a function or to rename variables. These problems became apparent when people started to pass functions as arguments and return them as results (the ``funarg problem'' of early Lisp), and they led to lexical scope and closures.
+
+\subsection{Dynamic scope as a hidden argument}
+
+We can also explain dynamic scope by translation into a language with lexical scope. The idea is that the environment becomes an extra argument that every function takes, and that every call passes along:
+{\small\begin{align*}
+\KD{x}\,\rho&=\rho(x)\\
+\KD{n}\,\rho&=n\\
+\KD{e_1\oplus e_2}\,\rho&=\KD{e_1}\,\rho\oplus\KD{e_2}\,\rho\\
+\KD{\lambda x.\,e}\,\rho&=\lambda x.\,\lambda\rho'.\,\KD{e}\,(\rho'[x\mapsto x])\\
+\KD{e_1\,e_2}\,\rho&=(\KD{e_1}\,\rho)\,(\KD{e_2}\,\rho)\,\rho\\
+\KD{\Klet{x}{e_1}{e_2}}\,\rho&=\KD{e_2}\,(\rho[x\mapsto\KD{e_1}\,\rho])
+\end{align*}}
+Note that the function ignores the environment $\rho$ of its definition, and uses the environment $\rho'$ that the caller provides. Exception handlers work the same way: we can think of the handler as a hidden argument that every function takes, and that every call passes along. A $\kw{try}$ rebinds the handler for its body, in the same way that $\kw{let}$ rebinds a dynamically scoped variable. In other words, \emph{exceptions are dynamic scope for a single variable}. In the rest of the lecture, we will make this precise, by making the control flow of the whole program explicit.
+
+\section{Continuations and continuation-passing style}
+
+\subsection{Continuations}
+
+In each of the translations that we have seen so far, the control structure of the source language was translated directly into the corresponding control structure of the target language. When the source and the target differ more substantially, as they do for exceptions, this approach does not work. A \emph{continuation} represents the rest of the computation, and it lets us make the control flow of the program explicit. Continuations can be used directly by programmers, or in program transformations by compilers.
+
+\ex{Continuations of additions}{
+Consider $(1+2)+3$. When we finish evaluating the subexpression $1+2$, the rest of the computation adds $3$ to the result. We can write this continuation as a function that takes the result of the subexpression, $\lambda v.\,v+3$. This is just the evaluation context $E=\hole+3$, turned into a function.
+
+\medskip
+As a larger example, consider $((1+2)+3)+4$. The continuation of the whole program, $k_0=\lambda v.\,v$, just returns its argument. Working inward, each evaluation context becomes a continuation that does one addition and passes the result to the next one:
+\[
+k_1=\lambda a.\,k_0\,(a+4)\qquad k_2=\lambda b.\,k_1\,(b+3)\qquad k_3=\lambda c.\,k_2\,(c+2)
+\]
+The program is now equivalent to $k_3\,1$. Using $\kw{let}$, we can also write it as
+\[
+\Klet{c}{1}{\Klet{b}{c+2}{\Klet{a}{b+3}{\Klet{v}{a+4}{v}}}}
+\]
+which is close to machine code: each step names its result, and says what to do next.
+}
+
+\subsection{Continuation-passing style}
+
+\dfn{Continuation-passing style}{
+A function in \emph{continuation-passing style} (CPS) takes an extra argument $k$, the \emph{continuation}, and instead of returning its result, it calls $k$ with the result.
+}
+
+\begin{lrbox}{\KbxFactD}\begin{minipage}{0.9\linewidth}\footnotesize
+\begin{verbatim}
+let rec fact n =
+  if n = 0 then 1
+  else n * fact (n - 1)
+\end{verbatim}
+\end{minipage}\end{lrbox}
+\begin{lrbox}{\KbxFactK}\begin{minipage}{0.9\linewidth}\footnotesize
+\begin{verbatim}
+let rec fact_k n k =
+  if n = 0 then k 1
+  else fact_k (n - 1) (fun v -> k (n * v))
+\end{verbatim}
+\end{minipage}\end{lrbox}
+\ex{Factorial in direct style and in CPS}{
+\noindent Direct style:\par\smallskip\noindent\usebox{\KbxFactD}
+
+\medskip\noindent CPS:\par\smallskip\noindent\usebox{\KbxFactK}
+
+\medskip
+The last thing that \texttt{fact\_k} does is call a function (either \texttt{k} or \texttt{fact\_k}), and it does nothing with the result. In other words, all of its calls are \emph{tail calls}. The continuation \texttt{fun v -> k (n * v)} is the pending multiplication, i.e., what \texttt{fact} would have done after the recursive call returned. To compute the factorial of $n$, we call \texttt{fact\_k n (fun v -> v)}, supplying the identity function as the top-level continuation.
+}
+
+\subsection{The CPS translation}
+
+We can translate any program to CPS. The translation $\KCPS{e}$ takes the continuation $k$ as an additional argument, and its result calls $k$ with the value of $e$. We write $\KCPS{e}\,k$ for the application of the translation to $k$, and assume that all bound variables ($n,m,f,v,k'$) are fresh:
+{\small\begin{align*}
+\KCPS{n}\,k&=k\,n\\
+\KCPS{x}\,k&=k\,x\\
+\KCPS{e_1\oplus e_2}\,k&=\KCPS{e_1}\,(\lambda n.\,\KCPS{e_2}\,(\lambda m.\,k\,(n\oplus m)))\\
+\KCPS{\lambda x.\,e}\,k&=k\,(\lambda x.\,\lambda k'.\,\KCPS{e}\,k')\\
+\KCPS{e_1\,e_2}\,k&=\KCPS{e_1}\,(\lambda f.\,\KCPS{e_2}\,(\lambda v.\,f\,v\,k))\\
+\KCPS{\Kif{e_1}{e_2}{e_3}}\,k&=\KCPS{e_1}\,(\lambda v.\\&\qquad\Kif{v}{\KCPS{e_2}\,k}{\KCPS{e_3}\,k})\\
+\KCPS{\Klet{x}{e_1}{e_2}}\,k&=\KCPS{e_1}\,(\lambda x.\,\KCPS{e_2}\,k)
+\end{align*}}
+To translate $e_1\oplus e_2$, we first evaluate $e_1$, whose continuation evaluates $e_2$, whose continuation combines the results with $\oplus$ and passes the result to $k$. A function $\lambda x.\,e$ becomes a function with an additional argument $k'$, which is the continuation of its body, i.e., where the function sends its result. A call passes its own continuation $k$ to the function, so that the function returns to the right place. The translation of conditionals is straightforward, but note that $k$ is copied into both branches, so we should first bind $k$ to a variable if it is not one already. The translation of a program is $\KCPS{e}\,\Kid$, where $\Kid=\lambda x.\,x$ is the initial continuation.
+
+\ex{Translating $(\lambda a.\,a*6)\,7$}{
+Let us translate $(\lambda a.\,a*6)\,7$ and evaluate the result:
+{\footnotesize\begin{align*}
+\KCPS{(\lambda a.\,a*6)\,7}\,\Kid&=(\lambda f.\,(\lambda v.\,f\,v\,\Kid)\,7)\\
+&\qquad(\lambda a.\,\lambda k.\,(\lambda n.\,(\lambda m.\,k\,(n*m))\,6)\,a)\\
+&\to(\lambda v.\,(\lambda a.\,\lambda k.\,\cdots)\,v\,\Kid)\,7\ \to\ (\lambda a.\,\lambda k.\,(\lambda n.\,(\lambda m.\,k\,(n*m))\,6)\,a)\,7\,\Kid\\
+&\to^*(\lambda n.\,(\lambda m.\,\Kid\,(n*m))\,6)\,7\ \to\ (\lambda m.\,\Kid\,(7*m))\,6\ \to\ \Kid\,(7*6)\ \to^*\ 42
+\end{align*}}
+The source program has $6$ nodes, but its translation has $24$. Many of the additional redexes, such as $(\lambda n.\,\cdots)\,7$, only exist because the translation puts continuations in the places of other expressions. They are called \emph{administrative redexes}. We will see how to avoid them on Wednesday.
+}
+
+What did we get from this translation?
+\begin{enumerate}
+    \item \textbf{Every call is a tail call.} In the translation, a function never returns. Instead, it calls a continuation.
+    \item \textbf{The order of evaluation is explicit.} The translation makes the call-by-value, left-to-right evaluation order part of the structure of the program. In fact, a CPS program behaves the same under call-by-name and call-by-value evaluation (Plotkin, 1975).
+    \item \textbf{Control is a value.} The rest of the computation is a function that we can store, pass around, or call more than once.
+    \item \textbf{The translation is correct.} See the theorem below.
+\end{enumerate}
+
+\thm{Correctness of the CPS translation}{
+For a closed program $e$ and a number $n$, we have $e\to^*n$ if and only if $\KCPS{e}\,\Kid\to^*n$.
+}
+
+\subsection{Exceptions via CPS}
+
+Now we can use CPS to define exceptions. An exception changes the control flow of the program in a way that the translation above cannot express, since it only has one continuation. So we add a second continuation, the \emph{handler continuation} $h$, which says what to do when an exception is raised:
+{\small\begin{align*}
+\KCPS{n}\,k\,h&=k\,n\\
+\KCPS{\lambda x.\,e}\,k\,h&=k\,(\lambda x.\,\lambda k'.\,\lambda h'.\,\KCPS{e}\,k'\,h')\\
+\KCPS{e_1\oplus e_2}\,k\,h&=\KCPS{e_1}\,(\lambda n.\,\KCPS{e_2}\,(\lambda m.\,k\,(n\oplus m))\,h)\,h\\
+\KCPS{e_1\,e_2}\,k\,h&=\KCPS{e_1}\,(\lambda f.\,\KCPS{e_2}\,(\lambda v.\,f\,v\,k\,h)\,h)\,h\\
+\KCPS{\Kraise e}\,k\,h&=\KCPS{e}\,h\,h\\
+\KCPS{\Klet{x}{e_1}{e_2}}\,k\,h&=\KCPS{e_1}\,(\lambda x.\,\KCPS{e_2}\,k\,h)\,h\\
+\KCPS{\Ktry{e_1}{x}{e_2}}\,k\,h&=\KCPS{e_1}\,k\,(\lambda x.\,\KCPS{e_2}\,k\,h)
+\end{align*}}
+The rules for the other constructs change in the same way: most of them just pass $h$ along. A function takes the handler of its caller as an additional argument, and a call passes its own handler to the function, just as in the hidden-argument translation for dynamic scope. The last two rules are the important ones. To raise an exception, we evaluate its argument, and pass the result to the handler $h$ instead of the continuation $k$. In other words, \emph{raise calls the handler}. To evaluate a $\kw{try}$, we evaluate its body with the same continuation $k$, but with a new handler, $\lambda x.\,\KCPS{e_2}\,k\,h$, which runs the handler code $e_2$ with the continuation $k$ of the $\kw{try}$ and the outer handler $h$, as required by the semantics. The initial handler, which is used when there is no enclosing $\kw{try}$, stops the program.
+
+\ex{CPS translation of an exception}{
+Let us translate the first example from above, with $k=\Kid$:
+{\footnotesize\begin{align*}
+&\KCPS{\Ktry{(1+\Kraise 21)}{x}{x+x}}\,\Kid\,h\\
+=\ &\KCPS{1+\Kraise 21}\,\Kid\,(\lambda x.\,\KCPS{x+x}\,\Kid\,h)\\
+\to^*\ &(\lambda x.\,\KCPS{x+x}\,\Kid\,h)\,21\ \to^*\ \Kid\,(21+21)\ \to^*\ 42
+\end{align*}}
+The evaluation of $1+\Kraise 21$ becomes a call of the handler with $21$. The addition of $1$ is never performed, because the continuation that would perform it, $\lambda m.\,\Kid\,(1+m)$, is never called. Note that there is no unwinding of the stack in the translation: $\kw{raise}$ is just a jump to the handler, and the context $F$ that the operational semantics discarded is never called.
+}
+
+\subsection{Dynamic scope via CPS}
+
+The same idea explains dynamic scope. Instead of a handler, the hidden argument is the \emph{dynamic environment} $d$, a table that maps names to values at run time. Every function takes the environment of its caller, and every call passes its own environment along:
+{\small\begin{align*}
+\KCPS{x}\,k\,d&=k\,(d\,x)\\
+\KCPS{e_1\oplus e_2}\,k\,d&=\KCPS{e_1}\,(\lambda n.\,\KCPS{e_2}\,(\lambda m.\,k\,(n\oplus m))\,d)\,d\\
+\KCPS{\lambda x.\,e}\,k\,d&=k\,(\lambda x.\,\lambda k'.\,\lambda d'.\,\KCPS{e}\,k'\,(d'[x\mapsto x]))\\
+\KCPS{e_1\,e_2}\,k\,d&=\KCPS{e_1}\,(\lambda f.\,\KCPS{e_2}\,(\lambda v.\,f\,v\,k\,d)\,d)\,d\\
+\KCPS{\Klet{x}{e_1}{e_2}}\,k\,d&=\KCPS{e_1}\,(\lambda v.\,\KCPS{e_2}\,k\,(d[x\mapsto v]))\,d
+\end{align*}}
+The other rules pass $d$ along unchanged, and the rule for $\kw{let}$ is what we get by treating $\Klet{x}{e_1}{e_2}$ as $(\lambda x.\,e_2)\,e_1$. A variable is looked up in $d$ when it is used. The body of a function runs in $d'[x\mapsto x]$, where $d'$ comes from the caller, and the environment $d$ in which the function was defined is ignored, just as in the environment semantics for dynamic scope.
+
+\ex{The running example under dynamic scope}{
+In our running example, $\Klet{x}{1}{\Klet{f}{\lambda y.\,x+y}{\Klet{x}{10}{f\,2}}}$, the call $f\,2$ passes the environment $d=\{x\mapsto10,\ f\mapsto\dots\}$, so the body $x+y$ runs with $x=10$ and $y=2$, and the result is $12$.
+}
+
+Note that the rule for functions has the same shape as the one for exceptions, $\KCPS{\lambda x.\,e}\,k\,h=k\,(\lambda x.\,\lambda k'.\,\lambda h'.\,\KCPS{e}\,k'\,h')$: in both cases, the function uses what its caller gives it. A $\kw{let}$ rebinds a variable in $d$ for its body, in the same way that a $\kw{try}$ rebinds the handler $h$ for its body. This makes precise the idea that \emph{exceptions are dynamic scope for a single variable}.
+
+%==========================================================================================
+\section{Introduction to first-class continuations}
+
+On Monday, we saw that the continuation of an expression is the rest of the program: what will happen to the value of the expression. In the semantics, it is the evaluation context $E$ in $E[r]$. For example, in $1+(2*3)$, the continuation of $2*3$ is the context $1+\hole$, or the function $\lambda v.\,1+v$. Exceptions discard part of the continuation: $\Kraise v$ throws away the context up to the nearest handler. And the CPS translation makes the continuation an explicit function $k$, which every function takes as an extra argument:
+{\small\begin{align*}
+\KCPS{\lambda x.\,e}\,k&=k\,(\lambda x.\,\lambda k'.\,\KCPS{e}\,k')\\
+\KCPS{e_1\,e_2}\,k&=\KCPS{e_1}\,(\lambda f.\,\KCPS{e_2}\,(\lambda v.\,f\,v\,k))
+\end{align*}}
+Today we ask what happens if a program can get hold of its own continuation, \emph{as a value}. This gives us a single operator, $\kw{callcc}$, that can express exceptions, generators, coroutines, and threads. We will use it to solve a classic problem, and then see that in CPS, the same solution needs no special operator at all.
+
+\section{First-class continuations}
+
+\subsection{Syntax and semantics}
+
+The operator $\kw{callcc}$, short for ``call with current continuation'', comes from Scheme, where it is written \texttt{call/cc}. It is also in Racket and in SML/NJ. We add it to our language, together with an operator $\kw{throw}$ that resumes a continuation:
+\[
+\begin{array}{rcl}
+e & ::= & \cdots\mid\Kcallcc e\mid\Kthrow e_1\,e_2\\
+v & ::= & \cdots\mid\Kcont{E}\\
+E & ::= & \cdots\mid\Kcallcc E\mid\Kthrow E\,e\mid\Kthrow v\,E
+\end{array}
+\]
+A continuation is a new kind of value, $\Kcont{E}$, which stores an evaluation context. The semantics is the one that evaluation contexts were designed for:
+\[
+\infr{}{E[\Kcallcc v]\to E[v\ \Kcont{E}]}{CallCC}
+\]
+\[
+\infr{}{E'[\Kthrow\Kcont{E}\,v]\to E[v]}{Throw}
+\]
+The operator $\kw{callcc}$ captures the context $E$ around it, and passes it to the function $v$, as a value. The operator $\kw{throw}$ abandons the current context $E'$, as $\kw{raise}$ did, and continues with the captured context $E$ instead.
+
+\ex{Throwing to a continuation}{
+With $E=1+\hole$,
+\[
+\begin{aligned}
+&1+\Kcallcc(\lambda k.\,2+\Kthrow k\,3)\\
+\to\ &1+(\lambda k.\,2+\Kthrow k\,3)\,\Kcont{1+\hole}\\
+\to\ &1+(2+\Kthrow\Kcont{1+\hole}\,3)\ \to\ 1+3\ \to\ 4
+\end{aligned}
+\]
+In the third step, the current context is $E'=1+(2+\hole)$, and the addition $2+\hole$ is discarded. If the function never throws, it returns normally, to the same place:
+\[
+1+\Kcallcc(\lambda k.\,10)\ \to\ 1+(\lambda k.\,10)\,\Kcont{1+\hole}\ \to\ 1+10\ \to\ 11
+\]
+}
+
+So $\kw{callcc}$ only offers the function a way out. There is one important difference from exceptions. A handler is part of the context, and it disappears when the $\kw{try}$ is done. A continuation $\Kcont{E}$ is an \emph{ordinary value}: it can be stored in a data structure, and resumed later, or more than once, even after the $\kw{callcc}$ that captured it has returned.
+
+\dfn{First-class continuation}{
+A \emph{continuation} is a value $\Kcont{E}$ that stores an evaluation context $E$. It is captured by $\kw{callcc}$ and resumed by $\kw{throw}$.
+}
+
+In the examples below, we use OCaml syntax, with the types that $\kw{callcc}$ and $\kw{throw}$ have in SML/NJ:
+\begin{verbatim}
+callcc : ('a cont -> 'a) -> 'a
+throw  : 'a cont -> 'a -> 'b
+\end{verbatim}
+A continuation of type \texttt{'a cont} expects a value of type \texttt{'a}. Since \texttt{throw} never returns, its result can have any type \texttt{'b}.
+
+\subsection{Early exit}
+
+The simplest use of $\kw{callcc}$ is to leave a computation early.
+
+\begin{lrbox}{\KbxProduct}\begin{minipage}{0.9\linewidth}\footnotesize
+\begin{verbatim}
+let product l =
+  callcc (fun ret ->
+    let rec go l = match l with
+      | [] -> 1
+      | 0 :: _ -> throw ret 0
+      | x :: xs -> x * go xs in
+    go l)
+\end{verbatim}
+\end{minipage}\end{lrbox}
+\ex{Product of a list with early exit}{
+Here is a function that computes the product of a list of numbers:
+
+\medskip\noindent\usebox{\KbxProduct}
+
+\medskip
+The continuation \texttt{ret} is the continuation of the call to \texttt{product}, so throwing to it means ``return from \texttt{product}''. When \texttt{go} finds a $0$, there are pending multiplications \texttt{x * []} on the stack, one for each element before the $0$, and \texttt{throw ret 0} discards all of them at once.
+}
+
+This is exactly what $\kw{raise}$ does, and in fact exceptions can be implemented with $\kw{callcc}$. The converse is not true: exceptions cannot resume a computation that they have abandoned.
+
+\subsection{Going back in time}
+
+Because a continuation is a value, we can store it, and throw to it after the $\kw{callcc}$ has returned.
+
+\begin{lrbox}{\KbxBack}\begin{minipage}{0.9\linewidth}\footnotesize
+\begin{verbatim}
+let r = ref None in
+let n = callcc (fun c -> r := Some c; 0) in
+print_int n;
+if n < 3 then throw (Option.get !r) (n + 1)
+\end{verbatim}
+\end{minipage}\end{lrbox}
+\ex{What does this program print?}{
+\noindent\usebox{\KbxBack}
+
+\medskip
+The first time, \texttt{callcc} stores its continuation in \texttt{r} and returns $0$, so the program prints $0$. Then it throws $1$ to the stored continuation, which returns from the \texttt{callcc} again, this time with the value $1$. So the program prints \texttt{0 1 2 3}. The continuation is ``the rest of the program after the \texttt{callcc}'': bind the result to \texttt{n}, print it, and so on. Throwing to it forgets the rest of the computation that was running, but it does not forget the state of memory, so \texttt{r} still holds the same continuation.
+}
+
+We have written a loop without recursion. More importantly, a continuation can be resumed more than once, and this is what we need for coroutines.
+
+\subsection{Callcc in CPS}
+
+How would we add $\kw{callcc}$ to the CPS translation? In CPS, the continuation is already an argument, so $\kw{callcc}$ only has to pass it on:
+{\small\begin{align*}
+\KCPS{\Kcallcc e}\,k&=\KCPS{e}\,(\lambda f.\,f\,k\,k)\\
+\KCPS{\Kthrow e_1\,e_2}\,k&=\KCPS{e_1}\,(\lambda c.\,\KCPS{e_2}\,(\lambda v.\,c\,v))
+\end{align*}}
+The function $f$ gets the continuation $k$ twice: as its argument, and as its own continuation, where it returns if it returns normally. The rule for $\kw{throw}$ evaluates $e_1$ to a continuation $c$ and $e_2$ to a value $v$, and then passes $v$ to $c$. It never uses its own continuation $k$: calling $c$ is a jump, not a call. This is how the CPS translation discards the context $E'$ in the semantics of $\kw{throw}$. A continuation that expects a $\tau$ is translated to a function from $\tau$ to the type $R$ of the final answer of the program, so the type $\tau\ \mathbf{cont}$ becomes $\tau\to R$.
+
+Continuations translated in this way are not functions in the source language: we can only throw to them. In Scheme, \texttt{call/cc} instead passes the continuation as an ordinary procedure, which is called like any other function. To translate this version, we wrap $k$ as a translated function, $\lambda v.\,\lambda k'.\,k\,v$, which takes a continuation $k'$ like every translated function, and ignores it.
+
+The result of the translation is a pure $\lambda$-term, so we do not need anything new at run time. For the same reason, a compiler that uses CPS, and that keeps its stack frames in the heap as a chain of closures, gets $\kw{callcc}$ almost for free: capturing the continuation is copying a pointer. This is how SML/NJ implements it. In a compiler that uses an ordinary stack, $\kw{callcc}$ has to copy the stack, which is more expensive.
+
+\section{Coroutines}
+
+\subsection{Subroutines and coroutines}
+
+An ordinary function, or \emph{subroutine}, runs to completion and then returns to its caller. The caller and the callee are not equals: the callee's frame is created when it is called, and it is gone when it returns.
+
+\dfn{Coroutine}{
+A \emph{coroutine} is a computation that can suspend itself, pass control to another coroutine, and later resume where it left off, with its local state intact.
+}
+
+The term is due to Conway (1963), who used coroutines to structure a compiler as a pipeline of passes that pass data back and forth.
+
+A typical example is a \emph{generator}, which produces a sequence of values one at a time, when its consumer asks for them. The consumer calls \texttt{next ()}, and the generator runs until it produces a value with \texttt{yield}; then it is suspended, and the consumer continues with the value. The next call to \texttt{next ()} resumes the generator just after the \texttt{yield}. Generators are built into Python and JavaScript, and related features are \texttt{async}/\texttt{await}, the coroutines of Lua and Kotlin, and the effect handlers of OCaml 5.
+
+\subsection{The same-fringe problem}
+
+Here is a classic problem that is easy to solve with coroutines, and awkward to solve without them.
+
+\dfn{Fringe of a tree}{
+The \emph{fringe} of a binary tree is the sequence of its leaves, from left to right.
+}
+
+\textbf{Problem.} Given two trees, do they have the same fringe?
+
+\begin{lrbox}{\KbxTrees}\begin{minipage}{0.9\linewidth}\footnotesize
+\begin{verbatim}
+type tree = Leaf of int | Node of tree * tree
+
+let t1 = Node (Node (Leaf 1, Leaf 2), Leaf 3)
+let t2 = Node (Leaf 1, Node (Leaf 2, Leaf 3))
+\end{verbatim}
+\end{minipage}\end{lrbox}
+\ex{Two trees with the same fringe}{
+These two trees have the same fringe, \texttt{1 2 3}, although they have different shapes:
+
+\medskip\noindent\usebox{\KbxTrees}
+}
+
+The easy solution is to flatten both trees into lists, and compare the lists. But if the first leaves are different, we have built two whole lists for nothing. A better solution is to walk the two trees in lockstep, one leaf at a time, and to stop at the first difference. This is hard to write with subroutines. A recursive walk of a tree keeps its position on the stack: the path from the root to the current leaf is the chain of pending calls. But we need two walks at the same time, and there is only one stack. We could rewrite the walks to keep their own stacks, as explicit data structures, but then the code no longer looks like a simple recursive walk. With coroutines, each walk is a \emph{producer} that yields the leaves of its tree, and the comparison is a \emph{consumer}.
+
+\subsection{The interface of generators}
+
+Before we implement generators, here is how to use them. A generator is built from a producer:
+\begin{verbatim}
+generator : (('a -> unit) -> unit) -> (unit -> 'a option)
+\end{verbatim}
+The argument of \texttt{generator} is the producer. It takes a function \texttt{yield} as an argument, and calls it once for each value. The result is a function \texttt{next}. Each call \texttt{next ()} runs the producer until its next \texttt{yield v}, and returns \texttt{Some v}. When the producer is done, \texttt{next ()} returns \texttt{None}.
+
+\begin{lrbox}{\KbxGenUse}\begin{minipage}{0.9\linewidth}\footnotesize
+\begin{verbatim}
+let next = generator (fun yield ->
+  yield 1;
+  yield 2;
+  yield 3)
+
+next ()     (* Some 1 *)
+next ()     (* Some 2 *)
+next ()     (* Some 3 *)
+next ()     (* None *)
+\end{verbatim}
+\end{minipage}\end{lrbox}
+\ex{Using a generator}{
+\noindent\usebox{\KbxGenUse}
+}
+
+With generators, the same-fringe problem is easy. Each walk is an ordinary recursive traversal, which yields the leaves of its tree:
+\begin{verbatim}
+let rec walk yield t = match t with
+  | Leaf x -> yield x
+  | Node (l, r) -> walk yield l; walk yield r
+
+let same_fringe t1 t2 =
+  let next1 = generator (fun y -> walk y t1) in
+  let next2 = generator (fun y -> walk y t2) in
+  let rec loop () = match next1 (), next2 () with
+    | None, None -> true
+    | Some a, Some b -> a = b && loop ()
+    | _ -> false in
+  loop ()
+\end{verbatim}
+The consumer \texttt{loop} is an ordinary loop. Neither \texttt{walk} nor \texttt{loop} had to be turned inside out. At any time, three computations take turns: the loop, and the two walks. But how can \texttt{next ()} resume a walk in the middle of its recursion? Its position is on the stack. The answer is to save it in a continuation.
+
+\subsection{Generators with callcc}
+
+We can implement this interface with $\kw{callcc}$ and references. A generator has two references: \texttt{back} holds the continuation of the consumer, which is waiting in \texttt{next ()}, and \texttt{resume} holds a function that continues the producer, which is waiting in \texttt{yield}.
+\begin{verbatim}
+let generator body =
+  (* the consumer *)
+  let back = ref None in
+  (* the producer *)
+  let resume = ref (fun () -> None) in
+  let yield v =
+    callcc (fun k ->
+      (* save the producer *)
+      resume := (fun () -> throw k ());
+      (* jump to the consumer *)
+      throw (Option.get !back) (Some v)) in
+  (* at first: start the body *)
+  resume := (fun () ->
+    body yield;
+    (* done *)
+    throw (Option.get !back) None);
+  (* next *)
+  fun () ->
+    callcc (fun k ->
+      (* save the consumer *)
+      back := Some k;
+      (* jump to the producer *)
+      !resume ())
+\end{verbatim}
+The argument \texttt{body} is the code of the producer, which takes the function \texttt{yield} as an argument. The result is the function \texttt{next}. When the consumer calls \texttt{next ()}, it saves its own continuation in \texttt{back}, and resumes the producer. The first time, \texttt{resume} starts the body. When the producer calls \texttt{yield v}, it saves its own continuation in \texttt{resume}, and throws \texttt{Some v} to the consumer, which returns from \texttt{next ()} with this value. The next call to \texttt{next ()} throws to the saved continuation of the producer, which returns from \texttt{yield}, and the producer continues. When the body is done, the producer throws \texttt{None} to the consumer.
+
+The initial values of the two references are never used. There is no continuation to put in \texttt{back} until the consumer first calls \texttt{next ()}, so it starts as \texttt{None}, and every call to \texttt{next ()} sets it before the producer can throw to it. And \texttt{resume} is set to start the body before \texttt{next} is returned.
+
+Note that each \texttt{throw} reads the reference when it happens. The continuation of the producer was captured inside some earlier call to \texttt{next ()}, so it includes the rest of that call. But the producer never returns there: it always leaves by throwing to the \emph{current} value of \texttt{back}.
+
+\subsection{Coroutines in CPS}
+
+In CPS, we do not need $\kw{callcc}$, because every function already has its continuation. A generator is either done, or it has produced a value, together with the rest of the producer:
+{\small
+\begin{verbatim}
+type gen = Done | Yield of int * (unit -> gen)
+
+let rec walk t k = match t with
+  | Leaf x -> Yield (x, k)
+  | Node (l, r) -> walk l (fun () -> walk r k)
+
+let rec same g1 g2 = match g1, g2 with
+  | Done, Done -> true
+  | Yield (a, k1), Yield (b, k2) -> a = b && same (k1 ()) (k2 ())
+  | _ -> false
+
+let same_fringe t1 t2 =
+  let stop () = Done in
+  same (walk t1 stop) (walk t2 stop)
+\end{verbatim}
+}
+The function \texttt{walk} is in CPS: its argument \texttt{k} is the rest of the walk, after the tree \texttt{t}. At a leaf, instead of calling \texttt{k}, it returns \texttt{Yield (x, k)}, which gives the consumer both the leaf and the rest of the producer. The consumer decides when to resume it, by calling \texttt{k1 ()}. The closure \texttt{fun () -> walk r k} is exactly the continuation that $\kw{callcc}$ captured in the previous version: walk the right subtree, and then do whatever comes next. In CPS, a suspended coroutine is just a closure.
+
+\subsection{Coroutines in practice}
+
+Most languages do not have $\kw{callcc}$, but they implement coroutines with the same ideas.
+\begin{itemize}
+    \item Generators and async functions are compiled to \emph{state machines} in C\# and Rust. The state records which \texttt{yield} or \texttt{await} the function is suspended at, and the values of its local variables. This is a \emph{defunctionalized continuation}: a data structure that represents ``the rest of the function''. CPython takes the other approach: it keeps the generator's frame in the heap, and resumes it.
+    \item With \texttt{async}/\texttt{await}, in JavaScript, C\#, and Rust, the code after an \texttt{await} is a continuation, and it is handed to a scheduler, which resumes it when the result is ready.
+    \item Threads can be implemented with $\kw{callcc}$. The scheduler keeps a queue of continuations. To switch threads, we save the current continuation at the back of the queue, and throw to the one at the front.
+    \item Effect handlers in OCaml 5 are a structured form of control: \texttt{perform} suspends the current computation, and the handler receives its continuation. The continuation can be resumed at most once (it is \emph{one-shot}), which is cheaper to implement than $\kw{callcc}$, since the stack never has to be copied.
+\end{itemize}
+Haynes, Friedman, and Wand (1984) show how to build coroutines from $\kw{callcc}$ in Scheme. Reynolds, \emph{The Discoveries of Continuations} (1993), tells the history of the idea.
+
+\section{Continuations and Curry--Howard}
+
+What is the type of $\kw{callcc}$? In the simply-typed $\lambda$-calculus, write $\tau\ \mathbf{cont}$ for the type of continuations that expect a $\tau$. The typing rules are
+\[
+\infr{\Gamma\vdash e:\tau\ \mathbf{cont}\to\tau}{\Gamma\vdash\Kcallcc e:\tau}{T-CallCC}
+\]
+\[
+\infr{\Gamma\vdash e_1:\tau'\ \mathbf{cont}\qquad\Gamma\vdash e_2:\tau'}{\Gamma\vdash\Kthrow e_1\,e_2:\tau}{T-Throw}
+\]
+These are the types from SML/NJ. Since a continuation never returns, $\tau\ \mathbf{cont}$ behaves like $\tau\to\bot$, where $\bot$ is the empty type. Under the Curry--Howard correspondence, this is the negation $\neg\tau$ of $\tau$, and the rule for $\kw{callcc}$ says that to prove $\tau$, we may assume that $\tau$ is false. This is a form of \emph{Peirce's law},
+\[
+((A\to B)\to A)\to A,
+\]
+which holds in classical logic, but not in constructive logic. So, as Griffin (1990) observed, control operators extend the Curry--Howard correspondence from constructive to classical logic.
