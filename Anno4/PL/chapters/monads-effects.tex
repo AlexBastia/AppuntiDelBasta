@@ -1,0 +1,440 @@
+\chapter{Monads and Algebraic Effects}
+
+% Local helpers (providecommand never overrides anything already defined in the project).
+% Code listings that must appear inside \ex{..}{..} or \dfn{..}{..} are stored in boxes
+% (filled with lrbox, shown with \usebox), because verbatim cannot be used in a macro argument.
+\providecommand{\KCPS}[1]{\mathcal{CPS}[\![#1]\!]}
+\providecommand{\MM}[1]{\mathcal{M}[\![#1]\!]}
+\providecommand{\MV}[1]{\mathcal{V}[\![#1]\!]}
+\providecommand{\Mbind}{\mathbin{>\!\!>\!\!=}}
+\providecommand{\Mkl}{\mathbin{>\!\!=\!\!>}}
+\providecommand{\Mret}{\mathsf{return}}
+\providecommand{\Mapp}{\mathbin{@}}
+\providecommand{\Mdo}[2]{\kw{do}\ \mathsf{#1}\ #2}
+\providecommand{\Mhandle}[2]{\kw{handle}\ #1\ \kw{with}\ #2}
+\newsavebox{\MbxIncDec}
+\newsavebox{\MbxUpgrade}
+\newsavebox{\MbxOption}
+\newsavebox{\MbxSig}
+\newsavebox{\MbxState}
+\newsavebox{\MbxTick}
+\newsavebox{\MbxTriple}
+
+%==========================================================================================
+\section{Introduction}
+
+The CPS translation passes a continuation $k$ to every expression, which provides control over evaluation order, and indirectly effects. Exceptions and dynamic scope can be handled using similar techniques:
+\begin{align*}
+\KCPS{e_1\,e_2}\,k&=\KCPS{e_1}\,(\lambda f.\,\KCPS{e_2}\,(\lambda v.\,f\,v\,k))\\
+\KCPS{e_1\,e_2}\,k\,h&=\KCPS{e_1}\,(\lambda f.\,\KCPS{e_2}\,(\lambda v.\,f\,v\,k\,h)\,h)\,h\\
+\KCPS{e_1\,e_2}\,k\,d&=\KCPS{e_1}\,(\lambda f.\,\KCPS{e_2}\,(\lambda v.\,f\,v\,k\,d)\,d)\,d
+\end{align*}
+Note how each translation threads extra plumbing through every construct. This lecture presents two ways to organize that plumbing.
+\begin{itemize}
+    \item The first is a \emph{monad}, which packages the plumbing of side-effects through a computation. In fact, the CPS translation can be seen as a special case of a monad. Monads are powerful and elegant, but also have drawbacks --- e.g., they are hard to combine, and code that uses them must be written in a special, monadic style.
+    \item Hence, the second approach is \emph{algebraic effects and handlers}. A program performs operations, such as reading the state or raising an exception, without saying what they mean, and a separate handler gives them meaning. We will see that monads can be expressed using handlers.
+\end{itemize}
+
+\section{Monads by example}
+
+\subsection{Logging}
+
+As an example to warm up, suppose that we want functions on integers that also record what they did, in a log.
+
+\begin{lrbox}{\MbxIncDec}\begin{minipage}{0.9\linewidth}\footnotesize
+\begin{verbatim}
+let inc_log x = (x + 1, "incremented " ^ string_of_int x ^ "; ")
+let dec_log x = (x - 1, "decremented " ^ string_of_int x ^ "; ")
+\end{verbatim}
+\end{minipage}\end{lrbox}
+\begin{lrbox}{\MbxUpgrade}\begin{minipage}{0.9\linewidth}\footnotesize
+\begin{verbatim}
+let upgrade f_log (x, s1) = let y, s2 = f_log x in (y, s1 ^ s2)
+let trivial x = (x, "")
+
+(* where (f >> g) x = g (f x) *)
+let id_log = inc_log >> upgrade dec_log
+\end{verbatim}
+\end{minipage}\end{lrbox}
+\ex{Logging}{
+\par\noindent\usebox{\MbxIncDec}
+
+\medskip
+Both have type \texttt{int -> int * string}, so they no longer compose: \texttt{dec\_log} expects an \texttt{int}, but \texttt{inc\_log} returns a pair. To compose them, we have to take the pair apart and glue the logs together. Let us write that plumbing once, as \texttt{upgrade}, together with \texttt{trivial}, which gives a value the empty log:
+
+\medskip\noindent\usebox{\MbxUpgrade}
+
+\medskip
+Then \texttt{id\_log 5} is \texttt{(5, "incremented 5; decremented 6; ")}.
+}
+
+If we write \texttt{'a t} for \texttt{'a * string}, swap the arguments of \texttt{upgrade}, and notice that nothing depends on \texttt{int}, we get functions with these types:
+\begin{verbatim}
+val bind   : 'a t -> ('a -> 'b t) -> 'b t
+val return : 'a -> 'a t
+\end{verbatim}
+
+\nt{We swap the arguments to bind per convention. It can also be written as m >>= f}
+
+The function \texttt{bind m f} passes the value in \texttt{m} to \texttt{f}, and combines the two logs; \texttt{return x} pairs \texttt{x} with the empty log. In Haskell, this monad is known as the \emph{writer monad}.
+
+\subsection{Options}
+
+A function that can fail can return a value of a variant type, \texttt{type 'a t = Val of 'a | Err}. For example, \texttt{div x y} is \texttt{Err} if \texttt{y = 0}, and \texttt{Val (x / y)} otherwise. To compute $(a/b)/c$, we have to check whether the first division failed. Once again, we can abstract out the plumbing and write it just once:
+
+\begin{lrbox}{\MbxOption}\begin{minipage}{0.9\linewidth}\footnotesize
+\begin{verbatim}
+let bind m f = match m with Val x -> f x | Err -> Err
+let return x = Val x
+
+let div3 a b c = div a b >>= fun x -> div x c
+\end{verbatim}
+\end{minipage}\end{lrbox}
+\ex{The option monad}{
+\par\noindent\usebox{\MbxOption}
+
+\medskip
+Note that we have written \texttt{bind m f} as \texttt{m >>= f}, reflecting commonly used notation. In the example, if the first division fails, \texttt{bind} skips the rest. The types of \texttt{bind} and \texttt{return} are exactly the same as for loggable functions.
+}
+
+\subsection{Monad signature}
+
+\begin{lrbox}{\MbxSig}\begin{minipage}{0.9\linewidth}\footnotesize
+\begin{verbatim}
+module type MONAD = sig
+  type 'a t
+  val return : 'a -> 'a t
+  val ( >>= ) : 'a t -> ('a -> 'b t) -> 'b t
+end
+\end{verbatim}
+\end{minipage}\end{lrbox}
+\dfn{Monad}{
+A \emph{monad} is a type constructor with two operations:
+
+\medskip\noindent\usebox{\MbxSig}
+
+\medskip
+that satisfy three laws, discussed below (Section~\ref{sec:monad-laws}).
+}
+
+A value of type \texttt{'a t} is a computation that produces an \texttt{'a}, and may have an effect along the way: writing to a log, or failing. The computation \texttt{return x} produces \texttt{x} with no effect, and \texttt{m >>= f} runs \texttt{m}, passes its result to \texttt{f}, and runs the computation that \texttt{f} returns. Hence, \texttt{>>=} can be understood as \emph{sequencing effects}.
+
+\subsection{More monads}
+
+The \emph{state monad} threads a store, for simplicity just a single integer here, through the computation:
+
+\begin{lrbox}{\MbxState}\begin{minipage}{0.9\linewidth}\footnotesize
+\begin{verbatim}
+module State = struct
+  type 'a t = int -> 'a * int
+  let return x = fun s -> (x, s)
+  let ( >>= ) m f = fun s -> let x, s' = m s in f x s'
+  let get = fun s -> (s, s)
+  let put s' = fun _ -> ((), s')
+end
+\end{verbatim}
+\end{minipage}\end{lrbox}
+\ex{The state monad}{
+\par\noindent\usebox{\MbxState}
+}
+
+Stateful computation is modeled as a function from the initial store to a result and a final store, similar to how an IMP command denotes a function on stores.
+
+The \emph{nondeterminism monad} represents a computation by the list of its possible results: \texttt{'a t = 'a list}, \texttt{return x = [x]}, and \texttt{m >>= f} applies \texttt{f} to every result of \texttt{m} and concatenates the lists.
+
+The \emph{continuation monad} represents a computation by its CPS translation: \texttt{'a t = ('a -> result) -> result}.
+
+In each case, \texttt{return} and \texttt{>>=} are the plumbing, and the operations, such as \texttt{get} and \texttt{put}, produce actual effects.
+
+OCaml lets us write \texttt{let* x = m in e} for \texttt{m >>= fun x -> e}. With this notation, monadic code looks like ordinary code with side effects:
+
+\begin{lrbox}{\MbxTick}\begin{minipage}{0.9\linewidth}\footnotesize
+\begin{verbatim}
+let tick = let* n = get in let* () = put (n + 1) in return n
+let three_ticks =
+  let* a = tick in let* b = tick in let* c = tick in return (a, b, c)
+\end{verbatim}
+\end{minipage}\end{lrbox}
+\ex{Ticks with \texttt{let*}}{
+\par\noindent\usebox{\MbxTick}
+
+\medskip
+Running \texttt{three\_ticks} from state $10$ gives \texttt{((10, 11, 12), 13)}.
+}
+
+In Haskell, this notation is called \emph{do notation}.
+
+\subsection{The monad laws}\label{sec:monad-laws}
+
+\dfn{Monad laws}{
+A monad must satisfy three laws:
+\begin{align*}
+\Mret\ x\Mbind f&=f\ x&&\text{(left identity)}\\
+m\Mbind\Mret&=m&&\text{(right identity)}\\
+(m\Mbind f)\Mbind g&=m\Mbind(\lambda x.\,f\ x\Mbind g)&&\text{(associativity)}
+\end{align*}
+}
+
+The first two say that $\Mret$ has no effect; the third says that we can regroup a sequence of effects any way we like. With \emph{Kleisli composition}, $(f\Mkl g)\,x=f\,x\Mbind g$, the laws are those of ordinary function composition: $\Mret\Mkl f=f$, $f\Mkl\Mret=f$, and $(f\Mkl g)\Mkl h=f\Mkl(g\Mkl h)$. The type checker does not check the laws, but programmers and compilers rely on them when they refactor monadic code. The laws, as well as the name ``monad'', come from category theory.
+
+\ex{Exercise}{
+Try proving the three laws for the state monad.
+}
+
+\section{Monads and semantics}
+
+Here is an interpreter for the $\lambda$-calculus with integers that works for every monad \texttt{M}. The idea is due to Wadler (1992). The module type \texttt{EFFECTS} extends \texttt{MONAD} with one effectful primitive, \texttt{op : string -> int -> int t}.
+
+{\footnotesize
+\begin{verbatim}
+module Interp (M : EFFECTS) = struct open M
+  type value = Num of int | Fun of (value -> value t)
+  let rec eval env e : value t = match e with
+    | Int n -> return (Num n)
+    | Var x -> return (List.assoc x env)
+    | Lam (x, b) -> return (Fun (fun v -> eval ((x, v) :: env) b))
+    | App (e1, e2) ->
+      eval env e1 >>= fun (Fun f) -> eval env e2 >>= fun v -> f v
+    | Add (e1, e2) ->
+      eval env e1 >>= fun (Num a) -> eval env e2 >>= fun (Num b) ->
+      return (Num (a + b))
+    | Op (o, e) ->
+      eval env e >>= fun (Num a) -> op o a >>= fun n -> return (Num n)
+end
+\end{verbatim}
+}
+
+A function value takes a value to a computation, because calling a function can have an effect. To change the effect of the language, we change the monad; the interpreter does not need to change at all.
+
+\ex{Changing the monad}{
+For the program \texttt{(fun x -> x + x) (op 1) + 10}:
+\begin{center}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{l|l|l}
+\textbf{monad} & \textbf{op} & \textbf{result}\\\hline
+error & \texttt{fail} & \texttt{Err "failed with 1"}\\
+state & count calls & $(12,1)$, from initial state $0$\\
+nondeterminism & either $n$ or $n+1$ & \texttt{[12; 14]}\\
+continuations & stop with answer $n$ & $1$
+\end{tabular}
+\end{center}
+With nondeterminism, \texttt{op 0 + op 10} has a result for each combination of the two choices: \texttt{[10; 11; 11; 12]}.
+}
+
+Here is the same idea, implemented by translation into the pure $\lambda$-calculus extended with a monad $M$:
+\begin{align*}
+\MM{x}&=\Mret\ x\\
+\MM{\lambda x.\,e}&=\Mret\ (\lambda x.\,\MM{e})\\
+\MM{e_1\,e_2}&=\MM{e_1}\Mbind\lambda f.\,\MM{e_2}\Mbind\lambda v.\,f\,v\\
+\MM{e_1+e_2}&=\MM{e_1}\Mbind\lambda n.\,\MM{e_2}\Mbind\lambda m.\,\Mret\ (n+m)
+\end{align*}
+Values become $\Mret$, and everything else is sequenced with $\Mbind$, in left-to-right, call-by-value order. On types, if $e:\tau$ then $\MM{e}:M\,\MV{\tau}$, where $\MV{\mathsf{int}}=\mathsf{int}$ and $\MV{\tau_1\to\tau_2}=\MV{\tau_1}\to M\,\MV{\tau_2}$. This is Moggi's \emph{computational $\lambda$-calculus} (1989), in which each ``notion of computation'' is given by a monad.
+
+\subsection{The CPS translation, again}
+
+Take the continuation monad, $M\,A=(A\to R)\to R$, with $\Mret\ x=\lambda k.\,k\,x$ and $m\Mbind f=\lambda k.\,m\,(\lambda x.\,f\,x\,k)$, and unfold the translation of application:
+\begin{align*}
+\MM{e_1\,e_2}&=\MM{e_1}\Mbind\lambda f.\,\MM{e_2}\Mbind\lambda v.\,f\,v\\
+&=\lambda k.\,\MM{e_1}\,(\lambda f.\,(\MM{e_2}\Mbind\lambda v.\,f\,v)\,k)\\
+&=\lambda k.\,\MM{e_1}\,(\lambda f.\,\MM{e_2}\,(\lambda v.\,f\,v\,k))
+\end{align*}
+This is exactly the CPS translation of application from the previous lecture. So the CPS translation is the monadic translation for the continuation monad. Similarly, the monad $M\,A=(A\to R)\to(\mathsf{exn}\to R)\to R$ gives the translation for exceptions, and $M\,A=\Sigma\to A\times\Sigma$ gives a state-passing translation, like the semantics of IMP.
+
+\section{Monads in practice, and their limitations}
+
+Monads are extensively used in functional languages. Haskell is a pure language, so every effect, even input and output, must be modeled using monads. OCaml is not pure, but many programmers still use monads for working with options, state, concurrency. Monads also arise in languages like Scala, Rust, and JavaScript.
+
+However, while they are elegant and powerful, monads have a key limitation: they are notoriously \emph{hard to combine}. For instance, for state and exceptions, both $\Sigma\to(A+\mathsf{exn})\times\Sigma$ and $\Sigma\to(A\times\Sigma)+\mathsf{exn}$ are reasonable, but they behave differently when exceptions are raised.
+
+\section{Algebraic effects and handlers}
+
+With algebraic effects, we write ordinary code that \emph{performs operations}, without saying what they mean. Their meaning is given separately, by a \emph{handler}.
+
+\dfn{Effect}{
+An \emph{effect} is a set of operations with types. For example:
+\begin{center}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{l|l}
+state & $\mathsf{get}:\mathsf{unit}\to\mathsf{int},\ \ \mathsf{put}:\mathsf{int}\to\mathsf{unit}$\\
+nondeterminism & $\mathsf{flip}:\mathsf{unit}\to\mathsf{bool}$\\
+exceptions & $\mathsf{raise}:\mathsf{string}\to0$
+\end{tabular}
+\end{center}
+}
+
+A handler is like an exception handler, but it also receives the \emph{continuation} of the operation, so it can resume the program with a result for the operation.
+
+\subsection{Exceptions and resuming}
+
+In OCaml 5, an operation is declared by extending the type \texttt{Effect.t}, and performed with \texttt{perform}. Since OCaml 5.3, an \texttt{effect} pattern in a \texttt{match} handles the operations performed by the expression being matched:
+\begin{verbatim}
+type _ Effect.t += Raise : string -> 'a Effect.t
+
+let try_with f h =
+  match f () with
+  (* f returned *)
+  | v -> v
+  (* f performed Raise: ignore k *)
+  | effect (Raise msg), k -> h msg
+
+type _ Effect.t += Ask : int Effect.t
+
+let with_answer n f =
+  match f () with
+  | v -> v
+  (* resume: perform Ask returns n *)
+  | effect Ask, k -> continue k n
+\end{verbatim}
+
+\ex{Resuming and ignoring the continuation}{
+If \texttt{safe\_div x y} performs \texttt{Raise} when \texttt{y = 0}, then \texttt{try\_with (fun () -> 1 + safe\_div 10 0) (fun \_ -> 0)} is $0$. The continuation \texttt{k} is $1+[\cdot]$, and the handler ignores it --- i.e., it implements an exception.
+
+\medskip
+On the other hand, \texttt{with\_answer 10 (fun () -> 1 + perform Ask)} is $11$, because \texttt{continue k 10} plugs $10$ into the hole. And \texttt{with\_answer 10 (fun () -> perform Ask * perform Ask)} is $100$. Because the rest of the program runs inside the same handler, the second \texttt{Ask} is handled too.
+}
+
+\subsection{State}
+
+A handler for state remembers the state by returning a function of it:
+\begin{verbatim}
+type _ Effect.t += Get : int Effect.t
+type _ Effect.t += Put : int -> unit Effect.t
+
+let tick () = let n = perform Get in perform (Put (n + 1)); n
+
+let run_state (f : unit -> 'a) : int -> 'a * int =
+  match f () with
+  | v -> fun s -> (v, s)
+  | effect Get, k -> fun s -> continue k s s
+  | effect (Put s'), k -> fun _ -> continue k () s'
+\end{verbatim}
+The function \texttt{tick} is ordinary code, with no monad and no \texttt{let*}. The handler has type \texttt{int -> 'a * int}, which is the state monad from the section ``More monads''. When \texttt{f} performs \texttt{Get}, the handler returns a function of the current state \texttt{s}, which resumes the program with \texttt{s}. Since the rest of the program is handled by the same handler, \texttt{continue k s} also returns a function of the state, and we pass it \texttt{s} again. Three ticks from state $10$ give \texttt{((10, 11, 12), 13)}.
+
+The same program can be run with a different handler, which always answers $0$ to \texttt{Get} and counts the \texttt{Put}s:
+\begin{verbatim}
+let count_puts f =
+  match f () with
+  | v -> (v, 0)
+  | effect Get, k -> continue k 0
+  | effect (Put _), k -> let v, n = continue k () in (v, n + 1)
+\end{verbatim}
+Now three ticks give \texttt{((0, 0, 0), 3)}. The program is the same, but this handler gives \texttt{Get} and \texttt{Put} a different meaning. This handler does work \emph{after} \texttt{continue k ()} returns: unlike a $\kw{callcc}$ continuation, \texttt{k} is \emph{delimited} by the handler, so it returns when the handled computation is done.
+
+Generators are handlers too. In the previous lecture we built them with $\kw{callcc}$ and two references; with an effect \texttt{Yield}, the walk of a tree performs \texttt{Yield} at each leaf, and the handler saves \texttt{k} and returns the leaf to the consumer. OCaml's continuations are \emph{one-shot}: resuming one twice raises an exception. In return, a continuation is a stack, which never has to be copied.
+
+\section{Semantics of handlers}
+
+We extend the $\lambda$-calculus with operations and handlers:
+\[
+\begin{array}{rcl}
+e & ::= & \cdots\mid\Mdo{op}{e}\mid\Mhandle{e}{h}\\
+h & ::= & \{\,\kw{return}\ x\mapsto e_r;\ \mathsf{op}_1\ x\ k\mapsto e_1;\ \ldots;\ \mathsf{op}_n\ x\ k\mapsto e_n\,\}\\
+E & ::= & \cdots\mid\Mdo{op}{E}\mid\Mhandle{E}{h}
+\end{array}
+\]
+A handler has a \emph{return clause}, which handles the value of the body, and an \emph{operation clause} $\mathsf{op}\ x\ k\mapsto e$ for each operation it handles, where $x$ is bound to the argument and $k$ to the continuation. There are two new reduction rules:
+\[
+\rul{}{\Mhandle{v}{h}\to e_r\{v/x\}}
+\]
+\[
+\rul{\text{if }h\text{ handles }\mathsf{op}\text{, and }E\text{ does not}}{\Mhandle{E[\Mdo{op}{v}]}{h}\to e_{\mathsf{op}}\{v/x\}\{(\lambda y.\,\Mhandle{E[y]}{h})/k\}}
+\]
+As with exceptions, an operation is handled by the nearest enclosing handler for it. The continuation $k$ is the context $E$ up to the handler: a \emph{delimited continuation}, unlike $\kw{callcc}$, which captures the entire context. It is an ordinary function, so calling it returns. And it re-installs the handler around $E$, so later operations are handled by $h$ too; such a handler is called \emph{deep}.
+
+\ex{The handler $h_{\mathsf{ask}}$}{
+Let $h_{\mathsf{ask}}=\{\,\kw{return}\ x\mapsto x;\ \mathsf{ask}\ \_\ k\mapsto k\ 10\,\}$. Then, with $E=1+[\cdot]$,
+\begin{align*}
+\Mhandle{(1+\Mdo{ask}{()})}{h_{\mathsf{ask}}}&\to(\lambda y.\,\Mhandle{(1+y)}{h_{\mathsf{ask}}})\ 10\\
+&\to\Mhandle{(1+10)}{h_{\mathsf{ask}}}\to^*11
+\end{align*}
+If the clause ignores $k$, as in $\mathsf{raise}\ \_\ k\mapsto0$, the context $1+[\cdot]$ is discarded, like $\kw{raise}$ in the previous lecture.
+}
+
+A handler may also call $k$ more than once.
+
+\ex{The handler $h_{\mathsf{all}}$}{
+With $h_{\mathsf{all}}=\{\,\kw{return}\ x\mapsto[x];\ \mathsf{flip}\ \_\ k\mapsto k\ \mathsf{true}\Mapp k\ \mathsf{false}\,\}$,
+\begin{align*}
+&\Mhandle{(\mathbf{if}\ \Mdo{flip}{()}\ \mathbf{then}\ 1\ \mathbf{else}\ 2)}{h_{\mathsf{all}}}\\
+\to\ &(\lambda y.\,\Mhandle{(\mathbf{if}\ y\ \mathbf{then}\ 1\ \mathbf{else}\ 2)}{h_{\mathsf{all}}})\ \mathsf{true}\Mapp(\lambda y.\,\ldots)\ \mathsf{false}\\
+\to^*\ &\Mhandle{1}{h_{\mathsf{all}}}\Mapp\Mhandle{2}{h_{\mathsf{all}}}\ \to^*\ [1;2]
+\end{align*}
+This handler explores both answers and collects all the results: the nondeterminism monad. Although such handlers are not possible in OCaml due to its restriction to one-shot continuations, they are in languages like Koka, Eff, and Effekt.
+}
+
+\section{Effects and monads}
+
+Instead of running a program, we can think of building a tree of the operations that it performs:
+\begin{verbatim}
+type 'a comp = Return of 'a | Flip of (bool -> 'a comp) | Fail
+
+let rec ( >>= ) m f = match m with
+  | Return x -> f x
+  | Flip k -> Flip (fun b -> k b >>= f)
+  | Fail -> Fail
+
+let rec all_results m = match m with
+  | Return x -> [x]
+  | Flip k -> all_results (k true) @ all_results (k false)
+  | Fail -> []
+\end{verbatim}
+A node \texttt{Flip k} records that the program flipped a coin, and \texttt{k} says how it continues for each answer. This type is the \emph{free monad} for \texttt{Flip} and \texttt{Fail}: its \texttt{>>=} grafts \texttt{f} onto the leaves. A handler is a \emph{fold} over the tree. For the tree of \texttt{if flip then (if flip then 1 else 2) else 3}, \texttt{all\_results} visits every leaf and gives \texttt{[1; 2; 3]}, while a handler \texttt{first\_result}, which stops at the first leaf it reaches, gives \texttt{Some 1}.
+
+Here is a bigger example. The computation \texttt{choose lo hi} picks a number between \texttt{lo} and \texttt{hi} by flipping coins, and \texttt{triple n} looks for a right triangle with sides $a\le b\le c\le n$:
+
+\begin{lrbox}{\MbxTriple}\begin{minipage}{0.9\linewidth}\footnotesize
+\begin{verbatim}
+let rec choose lo hi =
+  if lo > hi then fail
+  else
+    let* b = flip in
+    if b then Return lo else choose (lo + 1) hi
+
+let triple n =
+  let* a = choose 1 n in
+  let* b = choose a n in
+  let* c = choose b n in
+  if a * a + b * b = c * c then Return (a, b, c) else fail
+\end{verbatim}
+\end{minipage}\end{lrbox}
+\ex{Right triangles}{
+\par\noindent\usebox{\MbxTriple}
+
+\medskip
+On \texttt{triple 15}, the handler \texttt{all\_results} finds four triangles: $(3,4,5)$, $(5,12,13)$, $(6,8,10)$, and $(9,12,15)$. The handler \texttt{first\_result} stops at \texttt{Some (3,4,5)}. And a handler that always answers \texttt{true} gives \texttt{None}, since it always picks $a=b=c=1$.
+}
+
+Every monad from the section on monads by example can be written as a handler:
+\begin{itemize}
+    \item errors drop $k$;
+    \item state returns $\lambda s.\,k\ s\ s$ for $\mathsf{get}$, and $\lambda s.\,k\ ()\ s'$ for $\mathsf{put}\ s'$;
+    \item nondeterminism returns $k\ \mathsf{true}\Mapp k\ \mathsf{false}$;
+    \item a writer runs $k\ ()$ and prepends to its log.
+\end{itemize}
+With handlers, a function can perform \texttt{Get} and \texttt{Raise} without choosing a combined monad: the \emph{nesting of the handlers} decides how the effects interact. The effects are called \emph{algebraic} because operations commute with evaluation contexts: $E[\Mdo{op}{v}]$ behaves like $\mathsf{op}(v,\lambda y.\,E[y])$, a node of the tree.
+
+\section{Effect types, and effects in practice}
+
+In OCaml, an unhandled effect raises the exception \texttt{Effect.Unhandled} at run time, because OCaml does not track which effects a function may perform. Koka, Effekt, Eff, and Frank have \emph{effect types}. The judgment $\Gamma\vdash e:A\,!\,\Delta$ says that $e$ produces an $A$, and may perform the operations in $\Delta$. For example, \texttt{tick} has the type $\mathsf{unit}\to\mathsf{int}\,!\,\{\mathsf{get},\mathsf{put}\}$. The key rules are:
+\[
+\infr{\mathsf{op}:A\to B\qquad\mathsf{op}\in\Delta\qquad\Gamma\vdash e:A\,!\,\Delta}{\Gamma\vdash\Mdo{op}{e}:B\,!\,\Delta}{T-Do}
+\]
+\[
+\infr{\Gamma\vdash e:A\,!\,\Delta\cup\{\mathsf{op}\}\qquad\Gamma\vdash h:A\,!\,\Delta\cup\{\mathsf{op}\}\Rightarrow B\,!\,\Delta}{\Gamma\vdash\Mhandle{e}{h}:B\,!\,\Delta}{T-Handle}
+\]
+A handler \emph{removes} the operations it handles from the effect.
+
+\ex{Exercise}{
+Write the rule for $\Gamma\vdash h:A\,!\,\Delta'\Rightarrow B\,!\,\Delta$. What are the types of $x$ and $k$ in an operation clause?
+}
+
+\section{Further reading}
+
+\begin{itemize}
+    \item Wadler, \emph{The Essence of Functional Programming} (POPL 1992);
+    \item Moggi, \emph{Notions of Computation and Monads} (Information and Computation, 1991);
+    \item Clarkson et al., \emph{OCaml Programming: Correct + Efficient + Beautiful}, Section 8.7;
+    \item Plotkin and Pretnar, \emph{Handlers of Algebraic Effects} (ESOP 2009);
+    \item Pretnar, \emph{An Introduction to Algebraic Effects and Handlers} (MFPS 2015);
+    \item Sivaramakrishnan et al., \emph{Retrofitting Effect Handlers onto OCaml} (PLDI 2021).
+\end{itemize}
