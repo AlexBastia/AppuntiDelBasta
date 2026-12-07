@@ -1,0 +1,209 @@
+\chapter{Program Synthesis}
+
+% Local helpers (providecommand never overrides anything already defined in the project).
+% Playing cards, drawn with TikZ (tikz is already loaded by the project):
+%   \CardD{n} = face-down card, \CardU{n} = face-up card;
+%   \CardDc{n}, \CardUc{n} = the same, but outlined in red: the card chosen by the spectator.
+% An empty label {} gives a card without a number.
+\providecommand{\CardD}[1]{\tikz[baseline=-0.6ex]\node[fill=teal,draw=teal!60!black,rounded corners=1pt,inner sep=0pt,minimum width=1.1em,minimum height=1.5em,text=white!70!teal,font=\tiny]{#1};\kern1pt}
+\providecommand{\CardU}[1]{\tikz[baseline=-0.6ex]\node[fill=white,draw=gray,rounded corners=1pt,inner sep=0pt,minimum width=1.1em,minimum height=1.5em,text=black,font=\tiny\bfseries]{#1};\kern1pt}
+\providecommand{\CardDc}[1]{\tikz[baseline=-0.6ex]\node[fill=teal,draw=red!60!black,line width=0.8pt,rounded corners=1pt,inner sep=0pt,minimum width=1.1em,minimum height=1.5em,text=white!70!teal,font=\tiny]{#1};\kern1pt}
+\providecommand{\CardUc}[1]{\tikz[baseline=-0.6ex]\node[fill=white,draw=red!60!black,line width=0.8pt,rounded corners=1pt,inner sep=0pt,minimum width=1.1em,minimum height=1.5em,text=black,font=\tiny\bfseries]{#1};\kern1pt}
+% Code listings that must appear inside \ex{..}{..} are stored in a box (filled with lrbox,
+% shown with \usebox), because verbatim cannot be used in a macro argument.
+\newsavebox{\PbxSMT}
+
+%==========================================================================================
+\section{Introduction}
+
+This course has focused on what programs mean and how to carry out proofs about formal properties. \emph{Program synthesis} turns this picture around: we are given a description of what a program should do, and we want to generate a program automatically. The description might be a logical specification, a few input--output examples, a partial program, or a description in natural language. Not long ago, generating programs from prose would have sounded like science fiction, but with large language models (LLMs) it has become routine. This development makes an old question more pressing: how do we know that a generated program is \emph{correct}?
+
+This lecture studies program synthesis on a small problem that we can understand completely: generating magic card tricks. The example comes from a paper by Jha, Raman, and Seshia, \emph{On $\exists\forall\exists!$ Solving: A Case Study on Automated Synthesis of Magic Card Tricks} (FMCAD 2016). We will model a card trick as a kind of program, and the spectator, who makes choices that the magician does not control, will provide the input.
+
+We will synthesize tricks in three ways:
+\begin{itemize}
+    \item by enumerating candidate programs,
+    \item by encoding the problem for an SMT solver,
+    \item and finally by asking the solver for a trick together with a proof that it is correct.
+\end{itemize}
+
+\section{A card trick}\label{sec:cardtrick}
+
+The trick is called \emph{Baby Hummer}, and it is described in Chapter 1 of Diaconis and Graham's \emph{Magical Mathematics}. Here is how it goes: take four cards, face down, and let the spectator remember the bottom card. We write a deck from top to bottom, with the chosen card outlined: \CardD{1}\CardD{2}\CardD{3}\CardDc{4}.
+\begin{enumerate}
+    \item The magician moves the top card to the bottom, and turns the top card over.
+    \item The spectator does the following, as many times as they like: move any number of cards from the top to the bottom, and then turn the top two cards over, together, as one.
+    \item The magician turns the top card over, moves two cards from the top to the bottom, and turns the top card over again.
+\end{enumerate}
+
+\thm{Baby Hummer}{
+At the end, exactly one card faces the other way from the rest, and it is the chosen card.
+}
+
+\ex{A run of Baby Hummer}{
+Here is one run, where the spectator moves $1$ card in the first round and $2$ cards in the second:
+\begin{center}
+\renewcommand{\arraystretch}{1.6}
+\begin{tabular}{rlrl}
+start & \CardD{1}\CardD{2}\CardD{3}\CardDc{4} & move 1, turn 2 & \CardUc{4}\CardU{3}\CardD{1}\CardU{2}\\
+move 1 & \CardD{2}\CardD{3}\CardDc{4}\CardD{1} & move 2, turn 2 & \CardD{2}\CardU{1}\CardUc{4}\CardU{3}\\
+turn 1 & \CardU{2}\CardD{3}\CardDc{4}\CardD{1} & closing & \CardDc{4}\CardU{3}\CardU{2}\CardU{1}
+\end{tabular}
+\end{center}
+}
+
+\subsection{Why the trick works}
+
+To explain why the trick works, as in Hoare logic, we will look for a \emph{loop invariant}. That is, we will identify a property that holds before the spectator's rounds, and that is preserved by every round.
+
+\pf{Why Baby Hummer works}{
+Here is the invariant:
+\begin{quote}
+If we turned the chosen card over, the faces would \emph{alternate}: \CardD{}\CardU{}\CardD{}\CardU{} \ or \ \CardU{}\CardD{}\CardU{}\CardD{}.
+\end{quote}
+\begin{itemize}
+    \item \emph{Initially.} After the opening, the deck is \CardU{2}\CardD{3}\CardDc{4}\CardD{1}, and turning the chosen card over gives \CardU{}\CardD{}\CardU{}\CardD{}, so the invariant holds.
+    \item \emph{Moving cards.} Moving $n$ cards from the top to the bottom rotates the deck, and since there are four cards, a rotation of an alternating deck still alternates.
+    \item \emph{Turning the top two cards.} Turning the top two cards over, as one, swaps them, and turns each one over: \CardD{1}\CardU{2} becomes \CardD{2}\CardU{1}. If the two cards faced the same way, they still do, but both are turned over. And if they faced different ways, as they do in an alternating deck, the faces do not change at all. (We can turn the chosen card over before or after a move, with the same result, so it does not matter that the chosen card is the one that is ``wrong''.)
+\end{itemize}
+As we can see, after any number of rounds, the chosen card is in one of four positions, and the invariant fixes the faces of the other cards, up to turning the whole deck over. It remains to check that the closing works from each of these four decks (and the closing commutes with turning the whole deck over, so this covers the other four as well):
+\begin{center}
+\renewcommand{\arraystretch}{1.8}
+\begin{tabular}{rcl@{\qquad\qquad}rcl}
+\CardDc{4}\CardD{}\CardU{}\CardD{} & $\longrightarrow$ & \CardD{}\CardD{}\CardUc{4}\CardD{} & \CardD{}\CardDc{4}\CardD{}\CardU{} & $\longrightarrow$ & \CardU{}\CardU{}\CardU{}\CardDc{4}\\
+\CardU{}\CardD{}\CardDc{4}\CardD{} & $\longrightarrow$ & \CardUc{4}\CardD{}\CardD{}\CardD{} & \CardD{}\CardU{}\CardD{}\CardDc{4} & $\longrightarrow$ & \CardU{}\CardDc{4}\CardU{}\CardU{}
+\end{tabular}
+\end{center}
+In every case, the chosen card is the one that faces the other way. So, this is a proof by induction on the number of rounds: the invariant holds initially, each round preserves it, and it implies that the closing works.
+}
+
+\section{Tricks as programs}
+
+Next, we consider synthesis of card tricks. We first make them into programs: a deck is a list of cards positioned face-up or face-down, and a trick is a list of \emph{actions}:
+\begin{verbatim}
+type action = Cut | Cut1 | Flip1 | Flip2
+
+let step a choice d = match a, d with
+  | Cut, _ -> cut choice d  (* the spectator chooses how many *)
+  | Cut1, _ -> cut 1 d      (* move the top card to the bottom *)
+  | Flip1, c :: rest -> flip c :: rest
+  | Flip2, c1 :: c2 :: rest -> flip c2 :: flip c1 :: rest
+\end{verbatim}
+The function \texttt{step} describes the semantics of a single action, with the deck as the state, and running a trick folds \texttt{step} over its actions. The magician's actions are \texttt{Cut1}, \texttt{Flip1}, and \texttt{Flip2}; moving $n$ cards is \texttt{Cut1} repeated $n$ times. The spectator's action is \texttt{Cut}, and how many cards it moves is a \emph{choice} that the magician does not control. For a trick $P$ and a vector $\vec c$ of choices, write $\mathit{run}\ P\ \vec c$ for the final deck.
+
+The \emph{specification} says that, at the end, the chosen card is the only one that faces its way:
+\[
+\mathit{spec}(d)\iff\forall c'\in d.\ c'\neq\mathit{chosen}\Rightarrow\mathit{face}(c')\neq\mathit{face}(\mathit{chosen})
+\]
+\emph{Verifying} a trick $P$ means checking that it works for every choice of the spectator, and \emph{synthesizing} a trick means finding one that does:
+\[
+\forall\vec c.\ \mathit{spec}(\mathit{run}\ P\ \vec c)\qquad\qquad\exists P.\ \forall\vec c.\ \mathit{spec}(\mathit{run}\ P\ \vec c)
+\]
+Synthesis is an $\exists\forall$ problem. So it is harder than verification, which is a $\forall$ problem, and harder than finding a bug, which is an $\exists$ problem --- that is, we must find a program that defeats every adversary.
+
+\subsection{Sketches}
+
+The space of all programs is far too large to search blindly, so we can add constraints to restrict the search space. Suppose we look only for tricks that have the same shape as Baby Hummer:
+\[
+\underbrace{\fbox{?}}_{\text{opening}}\ ;\ (\texttt{Cut}\ ;\ \texttt{Flip2})^n\ ;\ \underbrace{\fbox{?}}_{\text{closing}}
+\]
+where each hole $\fbox{?}$ is a sequence of magician actions.
+
+\dfn{Sketch}{
+A program with holes is called a \emph{sketch}: the programmer writes the structure, and the synthesizer fills in the details. The \emph{size} of a candidate is the total length of its opening and closing; Baby Hummer has size $6$.
+}
+
+The number of rounds $n$ is unbounded, so for now we only check $n\le3$. In each round, the spectator moves $0$, $1$, $2$, or $3$ cards (moving $4$ is the same as moving $0$), so there are $1+4+16+64=85$ scenarios.
+
+\section{Synthesis by enumeration}
+
+The simplest synthesizer enumerates the candidates in order of size, and checks each one against all $85$ scenarios. A candidate of size $k$ splits its $k$ actions between the opening and the closing in $k+1$ ways, and each action is one of $3$, so there are $(k+1)\cdot3^k$ candidates of size $k$:
+\begin{center}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{crr}
+\textbf{size} & \textbf{candidates} & \textbf{tricks}\\\hline
+0--5 & 2,005 & 0\\
+6 & 5,103 & 4\\
+7 & 17,496 & 28
+\end{tabular}
+\end{center}
+The first trick it finds, after $3{,}573$ candidates and a few milliseconds, is the opening \texttt{[Cut1; Flip1]} with the closing \texttt{[Flip1; Cut1; Cut1; Flip1]}: Baby Hummer itself. There are two openings and two closings of size $6$ that work, and every combination of them is a trick. The other opening, \texttt{[Flip2; Flip1]}, gives \CardD{2}\CardU{1}\CardD{3}\CardDc{4}, which also satisfies the invariant of Section~\ref{sec:cardtrick}.
+
+\subsection{Counterexample-guided synthesis}
+
+Another approach is to use \emph{counterexample-guided inductive synthesis} (CEGIS). It splits the $\exists\forall$ problem into two simpler problems, and alternates between them:
+
+\dfn{CEGIS}{
+\[
+\begin{array}{l}
+\mathsf{cegis}(\mathit{spec}){:}\\
+\quad\mathit{cexs}:=\emptyset\\
+\quad\mathbf{loop}{:}\\
+\qquad P:=\text{a candidate that works for all of }\mathit{cexs}\\
+\qquad\mathbf{if}\ \mathsf{verify}(P){:}\ \mathbf{return}\ P\\
+\qquad\mathbf{else}{:}\ \text{add a counterexample to }\mathit{cexs}
+\end{array}
+\]
+}
+
+The \emph{generator} solves $\exists P$ for the few scenarios in $\mathit{cexs}$, and the \emph{verifier} solves $\forall\vec c$ for a single $P$. Each counterexample rules out many candidates at once. For our tricks, the scenarios with no rounds, with one round that moves $0$ cards, and with one round that moves $1$ card are enough: with these three counterexamples, CEGIS does only $4$ full checks before it finds Baby Hummer.
+
+\section{Symbolic synthesis}
+
+Finally, \emph{symbolic synthesis} uses a solver to reason about all inputs at once, by turning the holes into unknowns. We can use an SMT solver like Z3, and write our queries in SMT-LIB, the standard input language for SMT solvers.
+
+\paragraph{The encoding.} The state is a set of Boolean variables: for each position $i$ in the deck, $\mathit{ch}_i$ says whether the chosen card is there, and $\mathit{up}_i$ says whether the card there is face up. (The other three cards are interchangeable, so this is all that the specification needs.) That is $4$ positions for the chosen card, times $16$ assignments of the faces: $64$ states. Each slot of the opening and the closing is an integer unknown, between $0$ and $3$, which stands for skip, \texttt{Cut1}, \texttt{Flip1}, or \texttt{Flip2}. With skips, a fixed number of slots encodes all the programs up to that many actions; we require the skips to come last, so that each program has only one encoding. Each step defines the variables of the next state by cases on the unknown.
+
+\begin{lrbox}{\PbxSMT}\begin{minipage}{0.9\linewidth}\footnotesize
+\begin{verbatim}
+(declare-const open1 Int)
+(assert (and (<= 0 open1) (<= open1 3)))
+(declare-const next_up0 Bool)
+(assert (= next_up0
+  (ite (= open1 1) up1       ; Cut1: position 1 moves to 0
+  (ite (= open1 2) (not up0) ; Flip1
+  (ite (= open1 3) (not up1) ; Flip2: swap and turn over
+       up0)))))              ; skip
+\end{verbatim}
+\end{minipage}\end{lrbox}
+\ex{Encoding a step in SMT-LIB}{
+For example, for the face at position $0$:
+
+\par\noindent\usebox{\PbxSMT}
+}
+
+\paragraph{Bounded synthesis.} The $\forall$ is over a finite set of $85$ scenarios, so we can unroll it into one big conjunction, with a copy of the state for each step of each scenario:
+\[
+\exists\,\mathit{open},\mathit{close}.\ \mathit{spec}(\mathit{run}_1)\wedge\mathit{spec}(\mathit{run}_2)\wedge\cdots\wedge\mathit{spec}(\mathit{run}_{85})
+\]
+This is a satisfiability problem, about $21{,}000$ lines of SMT-LIB. We ask for size $0$, $1$, $2$, and so on, by constraining the number of slots that are not skips, and the first satisfiable query is at size $6$, after about a second. The model gives the values of the unknowns, which is a trick. To find all the tricks, we add a constraint that excludes the trick we found, and ask again. This finds the same $4$ tricks of size $6$ and $28$ of size $7$ as enumeration.
+
+It is worth noting that enumeration is actually faster on this problem, since the space is fairly small. Solvers only pay off when the space is too large to enumerate, or, as we will see, when there are infinitely many cases to check.
+
+\section{Synthesizing proofs}
+
+So far, we have only checked at most $3$ rounds. But of course, a bounded check is not a proof: a trick could work for $3$ rounds and fail for $4$. To be sure, we need the argument from Section~\ref{sec:cardtrick}, by induction on the number of rounds. For a trick, it needs an \emph{invariant} $\mathit{inv}$, a set of states, such that
+
+\dfn{Invariant of a trick}{
+\begin{enumerate}
+    \item \emph{initiation}: $\mathit{inv}$ holds after the opening,
+    \item \emph{preservation}: one round (any cut, then \texttt{Flip2}) preserves $\mathit{inv}$, and
+    \item \emph{the closing}: from any state in $\mathit{inv}$, the closing satisfies the specification.
+\end{enumerate}
+}
+
+This is the rule for while loops in Hoare logic, where $\mathit{inv}$ is the loop invariant, the opening establishes it, and the closing proves the postcondition from it.
+
+We already found an invariant for Baby Hummer by hand, but we can also get it from the SMT solver. The idea is to ask the solver for the trick and its invariant at the same time. Since there are only $64$ states, an invariant can be represented by $64$ Boolean unknowns $\mathit{inv}_s$, one for each state $s$. The query is:
+\[
+\begin{array}{lll}
+\exists\,\mathit{open},\mathit{close},\mathit{inv}.\ \mathit{inv}(\mathit{run}\ \mathit{open}\ \mathit{initial}) & & \text{initiation}\\
+\qquad\wedge\ \bigwedge_{s,n}\mathit{inv}_s\Rightarrow\mathit{inv}_{\mathit{round}_n(s)} & & \text{preservation}\\
+\qquad\wedge\ \bigwedge_{s}\mathit{inv}_s\Rightarrow\mathit{spec}(\mathit{run}\ \mathit{close}\ s) & & \text{the closing}
+\end{array}
+\]
+Preservation does not mention the trick at all: it is $64$ states times $4$ cuts, so $256$ implications between the unknowns $\mathit{inv}_s$. A solution is a trick together with a proof that it works for any number of rounds. All $4$ tricks of size $6$ and all $28$ of size $7$ have one. The query is also smaller than the bounded one (about $5{,}700$ lines instead of $21{,}000$), and finding all the tricks of size $7$ takes about $2.5$ seconds instead of $16$.
+
+Z3 can also \emph{optimize}. If we ask for the Baby Hummer invariant with the fewest states, it returns $8$ states: the chosen card in each of $4$ positions, times the $2$ alternating patterns. That is exactly the invariant we found by hand, and also exactly the set of states that the spectator can reach. In fact, for Baby Hummer it is the only invariant that works.
+
+In fact, this is a general pattern. Proving a program correct for unboundedly many inputs requires induction, and induction requires an invariant. Finding invariants is the hard, creative part of verification, and when the space of possible invariants is finite, a solver can search it for us.

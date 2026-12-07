@@ -1,0 +1,5 @@
+; The starter code has unused variables until you fill it in, so we turn
+; off those warnings, and no warning stops the build.
+(executables
+ (names du)
+ (flags (:standard -w -21-26-27-32-33-34-39 -warn-error -a)))
