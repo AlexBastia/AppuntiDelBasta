@@ -1,0 +1,38 @@
+% \begin{document}
+\chapter{First Incompleteness Theorem}
+\section*{Overview}
+The goal is: \emph{if $T\supseteq\mathsf{Rob}$ is a recursive $\mathcal{L}_{\mathcal A}$-theory, then $T$ is incomplete.}
+The proof proceeds as so:
+\begin{enumerate}
+\item \textbf{Encode sequents of $\mathsf{Rob}$ formulas} by Gödel numbers (the idea being that arithmetic can talk about its own syntax). This requires encoding
+  \begin{itemize}
+  \item terms,
+  \item formulas,
+  \item finite sets of formulas (handled as sequences, but used as sets),
+  \item sequents $\Gamma\vdash\Delta$ and the axioms $\omega\vdash\omega$ of the sequent calculus.
+  \end{itemize}
+  Along the way we show that these sets of codes are primitive recursive. This needs a stronger form of recursion
+  (course-of-values recursion), because the definitions recurse on the components of a code, which are smaller than it but not equal to $n-1$.
+\item \textbf{Encode all possible proofs in sequent calculus.} This requires encoding
+  \begin{itemize}
+  \item occurrence of a variable in a term and in a formula; free and bound variables; closed formulas,
+  \item substitution in terms, then in formulas,
+  \item equality, belonging, union and removal for (codes of) sets of formulas,
+  \item for every rule of the sequent calculus, the relation between the codes of its premise(s) and of its conclusion,
+  \item finally proof trees, coded as $\langle\text{root},\text{left subtree},\text{right subtree},\text{arity}\rangle_4$.
+  \end{itemize}
+  The set of codes of proofs is primitive recursive.
+\item \textbf{Decidability.} We define when a theory is primitive recursive, recursive or decidable. Using the encodings above we prove that
+  \begin{itemize}
+  \item if $T$ is recursive, then ``$P$ is a proof of $T\vdash\omega$'' is a recursive relation, so the set of theorems of $T$ is recursively enumerable;
+  \item hence if $T$ is recursive \emph{and} complete, then $T$ is decidable (the theorems and the refutable formulas are both r.e., and they are complements of each other).
+  \end{itemize}
+  (Recursiveness of $T$ is needed here, not only completeness.)
+\item \textbf{Undecidability of $\mathsf{Rob}$ and its extensions.} Let $T\supseteq\mathsf{Rob}$ be consistent and assume towards a contradiction that it is decidable.
+  A diagonalization argument, which uses that every recursive set is representable in $\mathsf{Rob}$, produces a formula that is provable in $T$ iff it is not. Hence any consistent extension of $\mathsf{Rob}$ is undecidable.
+\item \textbf{Undecidability of FOL.} Since $\mathsf{Rob}$ has finitely many axioms, $\mathsf{Rob}\vdash\psi$ iff $\vdash\omega_{\mathsf{Rob}}\to\psi$. If validity were decidable, $\mathsf{Rob}$ would be too.
+  This is a corollary of the previous step, and it is \emph{not} needed for the incompleteness theorem itself.
+\item \textbf{Incompleteness.} Let $T\supseteq\mathsf{Rob}$ be recursive. If $T$ were complete, it would be consistent, hence undecidable (step 4), but also decidable (step 3).
+  So any recursive extension of $\mathsf{Rob}$ is incomplete.
+\end{enumerate}
+% \end{document}

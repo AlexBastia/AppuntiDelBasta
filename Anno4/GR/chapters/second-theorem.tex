@@ -1,0 +1,35 @@
+% \begin{document}
+\chapter{Second Incompleteness Theorem}
+\section*{Overview}
+The goal is: \emph{if $T\supseteq\mathsf{Rob}+I\Sigma^0_1$ is a consistent recursive $\mathcal{L}_{\mathcal A}$-theory, then $T\nvdash_c \mathrm{Con}(T)$.}
+The proof proceeds as so:
+\begin{enumerate}
+  \item \textbf{The theory $\mathsf{Rob}+I\Sigma^0_1$.} We introduce Peano arithmetic and its fragment $\mathsf{Rob}+I\Sigma^0_1$, i.e.\ $\mathsf{Rob}$ plus the induction schema restricted to $\Sigma^0_1$-formulas.
+    It is strong enough to prove the usual algebraic laws ($+$ and $\cdot$ commutative and associative, distributivity) and that any two integers are comparable ($x\le y\vee y\le x$).
+  \item \textbf{The arithmetical hierarchy.} We define the $\Delta^0_0$ (bounded) formulas and the classes $\Sigma^0_n,\Pi^0_n,\Delta^0_n$, and show that blocks of like quantifiers can be contracted (using a pairing / sequence coding).
+    The main consequence is that \emph{every total recursive function is representable in $\mathsf{Rob}$ by a $\Sigma^0_1$-formula}.
+  \item \textbf{Provability and diagonalization as formulas.} Let $T\supseteq\mathsf{Rob}$ be recursive. The set of pairs $(\ulcorner P\urcorner,\ulcorner\omega\urcorner)$ with $P$ a proof of $T\vdash\omega$ is recursive (first incompleteness theorem), so by step 2 it is represented in $\mathsf{Rob}$ by a $\Sigma^0_1$-formula $\omega_{\mathrm{proof}_T}(x_1,x_2)$. Likewise the primitive recursive diagonal function $\mathrm{diag}$ (which sends the code of $\omega(x_0)$ to the code of $\omega(\ulcorner\omega\urcorner)$) is represented by a $\Sigma^0_1$-formula $\omega_{\mathrm{diag}}(x_0,x_1)$.
+    We define
+    \[\Xi(x_0):=\exists x_1\exists x_2\big(\omega_{\mathrm{proof}_T}(x_1,x_2)\wedge\omega_{\mathrm{diag}}(x_2,x_0)\big),\]
+    which says that $x_0$ is the code of a formula with only $x_0$ free which $T$ proves once this variable is replaced by the formula's own code. It is $\Sigma^0_1$. Its behaviour on standard integers is exactly right: $\mathbb N\models\Xi(n)\iff\mathsf{Rob}\vdash_c\Xi(n)$.
+  \item \textbf{The self-referential formula.} We apply $\Xi$ to the code of its own negation, i.e.\ to the formula $\neg\Xi$ eating its own code. In $\mathsf{Rob}$, $\Xi$ at that point is equivalent to ``there is a $T$-proof of $\neg\Xi(\ulcorner\neg\Xi\urcorner)$''.
+    From this, using that $\omega_{\mathrm{proof}_T}$ represents the proof relation, we get that if $T$ is consistent then $T\nvdash_c\neg\Xi(\ulcorner\neg\Xi\urcorner)$. (This is the first incompleteness theorem again.)
+  \item \textbf{Formalizing consistency.} We define $\mathrm{Con}(T)$, saying that no formula is both provable and refutable in $T$. Combining the equivalence of step 4 with the implication
+    \[\Xi(\ulcorner\neg\Xi\urcorner)\to\exists x_1\,\omega_{\mathrm{proof}_{\mathsf{Rob}}}(x_1,\ulcorner\Xi(\ulcorner\neg\Xi\urcorner)\urcorner)\qquad(\ast)\]
+    (a proof \emph{in $\mathsf{Rob}$} of the \emph{non-negated} formula), $\mathsf{Rob}$ proves $\Xi(\ulcorner\neg\Xi\urcorner)\to\neg\mathrm{Con}(T)$: $\Xi$ yields a proof of $\neg\Xi$, $(\ast)$ yields a proof of $\Xi$.
+    So if $T$ proves $(\ast)$ and $T$ proves $\mathrm{Con}(T)$, then $T\vdash\neg\Xi(\ulcorner\neg\Xi\urcorner)$, contradicting step 4. Hence, for consistent $T$, \emph{if $T$ proves $(\ast)$ then $T\nvdash_c\mathrm{Con}(T)$}.
+  \item \textbf{Reduction to a general lemma.} Since $\Xi(\ulcorner\neg\Xi\urcorner)$ is a closed $\Sigma^0_1$-formula, $(\ast)$ is an instance of the following, which we prove for \emph{every} closed $\Sigma^0_1$-formula $\omega$:
+    \[\mathsf{Rob}+I\Sigma^0_1\vdash_c\omega\to\exists x_1\,\omega_{\mathrm{proof}_{\mathsf{Rob}}}(x_1,\ulcorner\omega\urcorner)\qquad(\ast\ast)\]
+    So any $T\supseteq\mathsf{Rob}+I\Sigma^0_1$ proves $(\ast)$, which gives the theorem. The statement is false for $\Pi^0_1$-formulas, and it must be proved as an \emph{internal implication}: it is strictly stronger than ``if $\omega$ is provable then so is $\exists x_1\,\omega_{\mathrm{proof}}(x_1,\ulcorner\omega\urcorner)$''.
+  \item \textbf{The standard-model case.} We characterize the models of $\mathsf{Rob}$ as \emph{final extensions} of the standard model, and show that for a closed $\Sigma^0_1$-formula $\omega$, $\mathbb N\models\omega$ iff $\mathbb N\models\exists x_1\,\omega_{\mathrm{proof}_{\mathsf{Rob}}}(x_1,\ulcorner\omega\urcorner)$.
+    With the completeness theorem this gives the weaker statement $\mathsf{Rob}+I\Sigma^0_1\vdash_c\omega\iff\mathsf{Rob}+I\Sigma^0_1\vdash_c\exists x_1\,\omega_{\mathrm{proof}_{\mathsf{Rob}}}(x_1,\ulcorner\omega\urcorner)$. This explains why $(\ast\ast)$ is plausible, but it does not prove it.
+  \item \textbf{Proof of $(\ast\ast)$ by induction on the formula.} Inside $\mathsf{Rob}+I\Sigma^0_1$ we show that the class of formulas $\omega(\vec x)$ with $\forall\vec x\,(\omega\to\exists x_0\,\omega_{\mathrm{proof}_{\mathsf{Rob}}}(x_0,\ulcorner\omega\urcorner))$ contains
+    \begin{itemize}
+      \item all atomic formulas $t_1=t_2$, first for terms (by induction on the term, constructing the code of a $\mathsf{Rob}$-proof from the codes of proofs for its subterms), then for equations;
+      \item the negations of atomic formulas, since $t\neq u$ is equivalent to $\exists x_0\,(t+Sx_0=u)\vee\exists x_0\,(u+Sx_0=t)$;
+    \end{itemize}
+    and is closed under $\wedge$, $\vee$, $\exists$ and bounded $\forall$ (the last by induction on the bound, an instance of $\Sigma^0_1$-induction).
+    This class therefore contains every $\Sigma^0_1$-formula (up to equivalence), which proves $(\ast\ast)$ and, with step 6, the theorem.
+  \item \textbf{Consequence.} If $T\supseteq\mathsf{Rob}+I\Sigma^0_1$ is consistent and recursive, then $T+\neg\mathrm{Con}(T)$ is consistent, so $T$ has a (necessarily non-standard) model in which some $\omega$ and $\neg\omega$ both have $T$-proofs.
+\end{enumerate}
+% \end{document}
