@@ -1,0 +1,33 @@
+Lokaler Strom: source for RCP and CEL info
+
+ASEC: federation of CEIs
+
+Justice: even people who can't install solar panels can participate by investing ig
+
+DGE-DIREN: responsible for energy policy, part of DGE. Manages subsidies for solar plants (encouraging citizen energy projects). Pubblishes Pronovo data. CANTONAL.
+
+
+FEDERAL:
+
+SFOE -> setts energy law and how surplus is paid (and minimum remuneration) (reference market price)
+
+ElCom -> datasource mainly. Checks that tariffs set by grid operators comply
+
+Pronovo -> collects and pays for grid surcharge. It is a subsidiary of Swissgrid and is under the authority of SFOE. Does it gain from this??
+
+
+Stakeholders (state role, interests, power and stance on RCPs and CELs)
+
+- ADEV: citizen energy cooperative that owns solar plants, selling the electricity (Producer, to who?). It is also a contractor for RCP services (installs, runs, maanges billing)
+
+- Rom Eng: main grid operator and supplier in Vaud. Responsible for largest chunk in the bill (chart). It bears the cost of reinforcing the grid. Legally required to buy surplus solar energy, the price is volatile (but within legal limits set by SFOE). It also owns renewable plants (competition with private surplus?). Offers services for RCPs and contracts for microgrids (builds, runs and supplies solar installations) -> earns money from models that cut its grid revenue 
+
+- OWNERS: split into
+	- Single family house
+	- Condominium owners
+	- Landlords
+  only these guys can take the one time subsidy and buy-back
+
+- TENANTS: kinda cucked
+
+- SIE: shareholder in Rom Eng ????

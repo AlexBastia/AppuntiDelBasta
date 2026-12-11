@@ -1,0 +1,223 @@
+Project planning : 
+
+ 
+
+Meeting with Karen : 
+
+Romande énergie, look at the components of an electrical bill 
+
+Romande énergie sees independents producers as problematic because the network should be reinforced 
+
+https://www.prix-electricite.elcom.admin.ch/municipality/5512?period=2026&priceComponent=annualmeteringcost&category=H4  
+
+https://www.adev.ch/  
+
+2ème meeting : TO ADD IN THE FINAL DOC 
+
+Localer ström (see their websites for more infos!!): https://www.lokalerstrom.ch/fr 
+
+Jusqu'à 2009 : not possible to benefit from one’s own production from private solar pannels 
+
+2009 : introduction of “communauté d’autoconsommation” => residents can consume electricity from their building  
+
+2018 : ZEV = RCP = regroupement consommation propre 
+
+RCPv = buildings connected to the same point between MT and BT = “point d’injection” but contract with gestionnaire and not fournisseur anymore, fournisseur (ex Romande Énergie) can be a gestionnaire 
+
+CEL : no limits but remain in the same grid level ex MT or BT without passing by HT + same commune + same gestionnaire de réseau + at least 5% in power of all raccordées powers => problematic with new big consummers 
+
+Understand how taxes are distributed in the grid 
+
+Ex : Lausanne SIE = public gestionnaire + produces as well with hydraulic energy at Lavey 
+
+Contribution of consummers to financing transition benefited private producers that put solar pannels on their roof + they were adavntaged for rebuying of their electricity. 
+
+But now the rebuying price is being modified. Minimal price guarenteed for small producers but price remains defined by the market for big producers => problem. 
+
++ look at bill for an example household + taxes  
+
+Start with the grid without RCP to CEL and then include them once we understand well => see how their bill change with the electricity from their solar pannels = simulations of typical situations => expected costs reductions 
+
+ 
+
+Point 3 : 
+
+The Swiss electric transport network is divided into network levels :  
+
+Très haute tension (THT), haute tension (HT), moyenne tension (MT) et basse tension (BT).  
+
+SwissGrid is the first transporter of the produced electricity trough the Swiss network and is responsible for transporting electricity as well as construction, maintenance and exploitation of the infrastructures at the THT level. In addition, Services système costs as also included to allow Swissgrid to finance its activity.  
+
+Since 2024, an additional part of the price relative to Réserve d’électricité (electricity reserve) has been added to support the Confederation for ensuring winter electricity supplying. Since 2026, solidarity costs were included as well to participate to networks reinforcement and to support steel and aluminium industries (a decision made by the Parliament).  
+
+Consequently, the first component of the final price is common to th whole country and set by Swissgrid according to the Ordonnance sur l’approvisionnement en électricité  that is a public resource provided on the Swiss Confederation website.  
+
+ 
+
+Then HT, MT and BT levels are being managed by managers of distribution networks that vary depending on the region or on the commune. Additional costs specific to each manager add up the ones from Swissgrid. They usually depend on the region or commune topography and consider construction, maintenance and exploitation of the infrastructures similarly to THT level. The price set by each of these managers changes according to what category of ??? the consumer belongs to. These categories comprise companies and houses of different sizes and are displayed on the Swiss Confederation website. A tuneable and detailed map of each electricity distribution manager along with its component of the price in ct/ kWh or in CHF/year can be found. 
+
+ 
+
+Map of regional electricity providers such as Romande énérgie : 
+
+https://www.prix-electricite.elcom.admin.ch/map?priceComponent=annualmeteringcost&entity=operator 
+
+ 
+
+In the end, the customer receives a bill from its manager that is a combination of all these costs. Swissgrid illustrates this combination in the diagram below : 
+
+Components of the final price : 
+
+https://www.swissgrid.ch/fr/home/about-us/company/electricity-price.html  
+
+ 
+
+Except from the Ordonnance sur l’approvisionnement en électricité, the computations on the Swiss website, and explanations of all components of the price on Swissgrid website that are public, exact numbers and computation methods are not easily found.  
+
+ 
+
+The final price depends on the regional provider + the type of consumers : company or house + there are categories depending on the size of these companies or houses (see https://www.prix-electricite.elcom.admin.ch/map?priceComponent=annualmeteringcost&entity=operator ) 
+
+Ordonnance sur l’approvisionnement en électricité : https://www.fedlex.admin.ch/eli/oc/2024/282/fr  
+
+ 
+
+ 
+
+ 
+
+Problem statement (Peter, 15 Nov.) 
+
+    No choice. The local grid operator is the only buyer of a producer's surplus solar power. For households it is also the only seller of electricity. Neither producers nor consumers can go elsewhere. 
+
+    The wrong comparison. ASEC compares the low price paid to producers with the full household bill. But the bill also pays for the grid and for public levies. Only the energy part can fairly be compared with the price paid for solar. 
+
+    The hidden gap. Each operator publishes what it pays for solar and what it charges for energy. What happens to the difference in between is not published. This gap is the core of the question whether producers are ripped off. 
+
+    Unfair support. Every consumer pays a surcharge on the bill to support solar power. Only those who can afford panels receive the support and the savings. Tenants and people with low incomes pay without benefiting. 
+
+    Changing rules. The rules for paying solar producers changed this year and change again next year. Each operator also applies them in its own way. A fair comparison must fix a date and look at each operator separately. 
+
+ 
+
+ 
+
+Problem Statement (Max, 17.11) 
+
+    What is study: The project aims to look at the economic value chain of decentralised solar production which become more interesting for small producers with the new LEC (Local Electricity Communities) system. This system allows private solar energy producers (mainly solar on roof) to directly sell to another household or company (in the same local authority) his energy. Before those small producers could only sell to the grid operator at a lower price than the market (market includes taxes and distribution cost contribution), now they choose the energy price via a private-to-private contract and consume locally. This means the buyer (neighbour or another local inhabitant) pays the energy to the local producer, the taxes and the grid fees go to the grid operator but with a discount (for grid fees) of 20% or 40% depending on the number of grid type used (lower and medium voltage). The producer could also receive money from the grid operator if the buyer doesn’t use all the energy, but not at the same price as the LEC contract. All the surplus energy consumed from the grid is bought to the grid operator at the market price. 
+
+ 
+
+ 
+
+ 
+
+    The ecological transition dimensions involved: The ecological transition domain discuss is the decarbonation of the energy system with the LEC being an encouragement to produce renewable (solar) locally with better price opportunity for buyers and sellers locally but is it really the case for the general system buyers? 
+
+It also analyses a short circuit system, the production and consumption locally. 
+
+ 
+
+ 
+
+Identification and analysis of the different stakeholders (Max, 17.11) 
+
+    The three stakeholders are the grid operator companies, household and private energy consumers and small private solar energy producers. 
+
+    The benefits of the LEC system seem to be mainly for the two local actors as the grid operator receive less grid contribution fees, and if this reduction have an impact on the necessary cashflow to maintain the grid infrastructure quality, the grid contribution fees will increase for everyone. So, the “normal” buyers (not in LEC) will see their bill increase and the LEC actors too with the increase being cut by the discount. 
+
+ 
+
+ 
+
+Problem Statement (Alex, 17.11) 
+
+    Data Collection and Modelling 
+
+Collect and normalize data on flow and value of decentralized solar electricity between all identified actors. Model the chain given by this data (showing electricity flow and payments). Create a second model that includes (virtual) RCPs and CELs gathering real world data (SFOE, ElCom, Pronovo). 
+
+ 
+
+    Model Analysis 
+
+Analyse and compare the two models: How is the value created? How is it distributed? How do RCPs and CELs change these answers? Give concrete data. 
+
+ 
+
+    Linked Factors 
+
+How does the model depend on the technology used, the economic mechanisms and regulation? How do the new collective self-consumption models change the dynamics between these dimensions? 
+
+ 
+
+Identification and analysis of the different stakeholders (Alex, 17.11) 
+
+    DGE-DIREN (Direction de l'énergie): 
+
+Primary cantonal authority, it’s responsible for the formulation and execution of the energy plan. Manages subsidies and funding for solar panel installations. Checks legal compliance and environmental impact of large-scale projects. 
+
+ 
+
+    Romande Energie SA: 
+
+Leading provider and grid operator in Vaud, manages the payment of surplus electricity put back into the grid. Invests in photovoltaic farms and citizen solar cooperative schemes. 
+
+ 
+
+    Swissgrid 
+
+National high-voltage operator, manages surplus decentralized solar energy between cantonal and national borders. Oversees system stabilization fees. 
+
+ 
+
+    Pro-natura Vaud 
+
+Environmental NGO, prioritizes the ecological impact. Participates in infrastructure changes. 
+
+ 
+
+These will be more obvious once we start identifying the main actors in the chain. 
+
+ 
+
+ 
+
+Problem Statement (Meryem, 16.11) 
+
+Photovoltaic energy is bought at a noticeable higher price than the price due to its production. This difference in prices have to stand from circulation of this electricity in the whole supply chain and can be understand provided that the stakeholders involved in this supply chain are identified. Thus, the goal is to quantify and model the evolution of the electricity produced from photovoltaic installations that are partially financed by contributors until it is bought by the consumers. Additionally, the influence of new models of common autoconsumming  on the supply chain is going to be investigated. 
+
+Replacing the share of fossil energy in the total consumed energy is crucial with regards of reducing carbon emissions and human impact on soils, seas and on the climate. Fossil energy extraction indeed also impacts the surroundings in which it is extracted since it necessitates digging into the earth upper crust.  +??? 
+
+ 
+
+Identification and analysis of the different stakeholders (Meryem, 16.11) 
+
+Initial contributors : not responsible for the price as they provide financing 
+
+Producers : maybe try to make some benefits that can be analyse and criticized if accurate but the price they set is probably the reference value 
+
+Society or company that are responsible of the electrical grid gestion : probably need some benefits as well since gestion is a service and needs to pay back, maybe benefits are exaggerated, we have to identify if they are public or private and what they do exactly 
+
++ Is it the same for the whole country ? 
+
+Second instance of Society or company that are responsible of the electrical grid gestion  ??? In that case evaluate if they really provide useful service or if they could be removed from the supply chain. If they are not really useful they are going to make benefits that increase the price yet could be avoided  
+
+State taxes ??? If so it definitely contributes to setting a higher price yet it probably is revlevant or at least problematic for the economy if removed 
+
++ additional stakeholders ?? 
+
+Consumers : they buy the electricity so they do not make benefits, the final price is the one to compare with the initial one 
+
++ At what scale ? Cantonal ? 
+
+ 
+
+ 
+
+ 
+
+Public support analysis (Max 26.11) 
+
+For the construction of the solar installation, the only federal entity that support it is Pronovo (some canton or commune can have local support). The financial support for small capacity installation (under 30 kW) is 360 CHF/kW for added/isolated new construction and 400 CHF/kW for on roof solar panels. The 25 November 2026, the Swiss federal government increased those amounts by 40 CHF/kW. The supports are different for bigger installations but those are not done by private household (so not interesting for SEL analysis). Those support come from the tax “Supplement for grid according to art.35 LEne”, which cost at maximum 2.3 cents. This tax go to Pronovo and support private solar installation but also other renewable project (1.3-1.4 billion from this tax). Between the 1 September 2021 and 30 September 2022, the total subventions for small installations accounted for 150 million CHF. 
+
+Then for the energy sent to the grid from private panels a minimum amount is paid (if the market price is very low at specific moment of the day), it is 6 ct/kWh maximum, paid from the local grid company.  
