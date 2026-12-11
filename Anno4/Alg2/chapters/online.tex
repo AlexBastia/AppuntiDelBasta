@@ -158,3 +158,138 @@ We now optimize the selection of $r$ to maximize the above expression. In other 
 \frac{r-1}{n}\cdot\sum_{i=r}^n\frac{1}{i-1}\approx\frac{r}{n}\int_r^n\frac{1}{x}\,dx=\frac{r}{n}\cdot\ln(n/r),
 \]
 whose maximum is attained when $r=n/e$. This gives a probability of selecting the best candidate to be at least $1/e$ which turns out to be optimal!
+
+\section{Online Matching}
+
+These notes follow Devanur, Jain, and Kleinberg, \emph{Randomized Primal-Dual Analysis of Ranking for Online Bipartite Matching}, pp.~101--107~\cite{DJK13}.
+
+\subsection{Online bipartite matching}
+
+Let $G=(L,R,E)$ be a finite bipartite graph. The offline set $L$ is known initially. The vertices of $R$ arrive in a fixed order. On the arrival of $j$, its incident edges are revealed, and the algorithm may match $j$ irrevocably to one free neighbor. Fix both $G$ and the arrival order independently of the algorithm's private randomness. Write $\mathrm{OPT}$ for the cardinality of a maximum matching of $G$.
+
+\subsubsection{The Ranking algorithm}
+
+Independently sample $Y_i$ uniformly on $[0,1]$ for each $i\in L$. When $j$ arrives, let $N(j)$ consist of its currently free neighbors. If $N(j)\neq\emptyset$, match $j$ to a vertex attaining $\min_{i\in N(j)}Y_i$. An empty $N(j)$ leaves $j$ unmatched. Fix a common tie-breaking order for all executions.
+
+The ranks are almost surely distinct, and their joint law is invariant under permutations of $L$. Each of the $|L|!$ relative orders therefore has the same probability. A single set of independent ranks implements the random permutation used by Richard Karp, Umesh Vazirani, and Vijay Vazirani (KVV)~\cite{KVV90}. It also allows the analysis to fix every rank except one.
+
+\thm{Karp, Vazirani, and Vazirani~\cite{KVV90}}{
+For every fixed graph and arrival order, the matching $M$ produced by Ranking satisfies
+\[
+\mathbb{E}[|M|]\ge(1-1/e)\,\mathrm{OPT},
+\]
+where the expectation is over the ranks of the offline vertices.
+}
+
+\subsubsection{Lower bound for randomized online matching}
+
+No randomized online algorithm can guarantee a ratio above $1-1/e$. Use KVV's input~\cite{KVV90}: choose a uniform permutation $\pi$ of the $n$ offline vertices, independently of the algorithm. The $t$-th online vertex is connected to the set $\{\pi(t),\dots,\pi(n)\}$. Matching $t$ to $\pi(t)$ gives $\mathrm{OPT}=n$.
+
+Mark the last $k$ vertices of $\pi$, keeping the marks hidden. At most $k$ matches can use marked vertices. What about unmarked vertices? When the current neighborhood has size $s>k$, its order is still uniform given everything the algorithm has seen. Thus any free vertex it chooses is marked with probability $k/s$. The chance of an unmarked match is at most $1-k/s$. Once $s\le k$, only marked vertices remain. Adding the two counts gives
+\[
+\mathbb{E}[|M|]\le k+\sum_{s=k+1}^n\Big(1-\frac{k}{s}\Big)=n-k\sum_{s=k+1}^n\frac{1}{s}.
+\]
+Take $k=\lfloor n/e\rfloor$. The harmonic sum tends to $\int_{1/e}^1 dx/x=1$, so $\mathbb{E}[|M|]/n\le 1-1/e+o(1)$. Some fixed permutation does at least this poorly in expectation over the algorithm's coins. Taking $n$ arbitrarily large proves the claim. This outline follows~\cite{CornellCS6820}, \S3.1.
+
+\subsection{The randomized primal--dual analysis}
+
+We now prove the theorem of Karp, Vazirani, and Vazirani on a fixed input. Devanur, Jain, and Kleinberg assign a dual label to each endpoint of every edge chosen by Ranking. The sum of the labels records the size of the matching, and their expectations satisfy the dual constraints of the matching LP.
+
+\textbf{The connection to fractional matching.} In fractional matching an arriving vertex can allocate mass to several neighbors, raising the least-loaded available neighbors together until the unit is allocated or their capacities are exhausted. In Ranking, an arrival scans the ranks of its free neighbors. The first rank reached determines the integral match. A function $g$ of that rank determines the two endpoint labels.
+
+\subsubsection{The matching LP and its dual}
+
+For $x_{ij}\ge 0$ indexed by edges, the matching relaxation imposes one capacity constraint per vertex. Sums over neighbors below run over incident edges. The primal and its dual are
+\[
+\begin{array}{lll}
+\text{(P)}\quad \max & \displaystyle\sum_{(i,j)\in E}x_{ij} & \qquad\text{(D)}\quad \min\ \displaystyle\sum_{i\in L}\alpha_i+\sum_{j\in R}\beta_j \\[3mm]
+\text{s.t.} & \displaystyle\sum_j x_{ij}\le 1 & \qquad\qquad\ \alpha_i+\beta_j\ge 1\quad((i,j)\in E), \\[3mm]
+& \displaystyle\sum_i x_{ij}\le 1 & \qquad\qquad\ \alpha_i,\beta_j\ge 0, \\[3mm]
+& x_{ij}\ge 0. &
+\end{array}
+\]
+The two primal capacity constraints are imposed for every $i\in L$ and every $j\in R$, respectively. An edge column has a $1$ in the capacity rows of its two endpoints, which accounts for the two terms in its dual inequality. Every integral matching is feasible for (P), so weak duality bounds $\mathrm{OPT}$ above by every feasible dual objective.
+
+\mlenma{A certificate in expectation}{
+Let $P$ be the value of a feasible random primal solution and $D$ the objective of a random nonnegative dual vector. Suppose $P\ge F D$ on every realization, for a fixed $F>0$. If the coordinatewise expected dual vector is feasible, then $\mathbb{E}[P]\ge F\cdot\mathrm{OPT}$.
+}
+
+\pf{Proof of the lemma}{
+By linearity, the objective of the expected vector is $\mathbb{E}[D]$. Its feasibility permits weak duality to be applied to that vector. Thus $\mathbb{E}[D]\ge\mathrm{OPT}$, and taking expectations in the first hypothesis gives $\mathbb{E}[P]\ge F\,\mathbb{E}[D]\ge F\cdot\mathrm{OPT}$. The input is fixed, so the right-hand side of each dual constraint is deterministic.
+}
+
+\textbf{The dual normalization.} Fix $0<F\le 1$ and a nondecreasing $g:[0,1]\to[0,1]$, with $g(1)=1$. If $j$ is matched to $i$, assign
+\[
+\alpha_i=\frac{g(Y_i)}{F},\qquad \beta_j=\frac{1-g(Y_i)}{F}.
+\]
+Unmatched vertices receive zero. Each match adds $1$ to $P$ and $1/F$ to $D$. Summing over disjoint matched edges gives $P=F D$ on every run, including the empty matching. It remains to prove $\mathbb{E}[\alpha_i+\beta_j]\ge 1$ for every edge of $G$.
+
+For example, let $j$ be the only arrival, with neighbors $i,k$. If $0<Y_k<Y_i$, then $\alpha_i=0$. With the exponential $g$ and the factor $F$ obtained in the theorem above, $\beta_j=(1-g(Y_k))/F<1$. The edge constraint for $(i,j)$ can therefore fail on a realized matching.
+
+\subsubsection{Dominance and monotonicity}
+
+Fix an edge $(i,j)$ and fix a realization of $Y_{-i}$, the ranks of $L\setminus\{i\}$. Run Ranking on $G\setminus\{i\}$, keeping the online arrivals in their original order. Define $y^{c}$ to be the rank of the partner assigned to $j$ in this run, or $1$ if $j$ stays unmatched. Write $\beta_j^{c}$ for $j$'s dual variable in the deleted graph. In both cases,
+\[
+\beta_j^{c}=\frac{1-g(y^{c})}{F}.
+\]
+Both quantities are determined by $Y_{-i}$. Write $y$ for the value of $Y_i$ in the full graph.
+
+\mlenma{Dominance Lemma~\cite{DJK13}}{
+Given $Y_{i'}$ for all other $i'\in L$, $i$ gets matched if $Y_i<y^{c}$.
+}
+
+\pf{Proof of the lemma}{
+Suppose $Y_i<y^{c}$. If an earlier arrival has already matched $i$, we are done. Otherwise removing $i$ leaves every choice before $j$ unchanged. Thus when $j$ arrives, every other free neighbor has rank at least $y^{c}$ (there may be none). Since $i$ is free and $Y_i<y^{c}$, $j$ chooses $i$.
+}
+
+\mlenma{Monotonicity Lemma~\cite{DJK13}}{
+Fix the ranks of all offline vertices other than $i$. Then $\beta_j\ge\beta_j^{c}$ for every choice of $Y_i$.
+}
+
+\pf{Proof of the lemma}{
+Run Ranking on $G$ and on $G\setminus\{i\}$ in parallel. We claim that every offline vertex free in the smaller graph is also free in the full graph. This holds initially. Suppose it holds before an arrival. If the full run takes a vertex free in both runs, that vertex is also the first choice in the smaller graph, so both runs take it. Otherwise the full run takes no vertex from the smaller free set. This proves the claim by induction.
+
+If $j$ has a partner in the smaller graph, that partner is therefore available in the full graph. The rank $r$ chosen in the full graph satisfies $r\le y^{c}$, so $\beta_j=(1-g(r))/F\ge(1-g(y^{c}))/F=\beta_j^{c}$. If $j$ has no partner in the smaller graph, then $\beta_j^{c}=0$.
+}
+
+\subsubsection{Dual feasibility}
+
+\mlenma{The scalar condition}{
+Suppose that for every $\theta\in[0,1]$ the splitting function and the proposed factor satisfy
+\begin{equation}
+H(\theta):=\int_0^\theta g(y)\,dy+1-g(\theta)\ge F. \label{eq:scalar-cond}
+\end{equation}
+Then the dual variables constructed above are feasible in expectation.
+}
+
+\pf{Proof of the lemma}{
+Fix the edge $(i,j)$ and the ranks $Y_{-i}$ as in the previous subsection. Write $\mathbb{E}_i$ for expectation over the remaining uniform rank $Y_i$. Conditional on $Y_{-i}$, $\theta=y^{c}$ is a constant. By the Dominance Lemma the realized label of $i$ is $g(y)/F$ for every $y<\theta$. It is nonnegative for the remaining $y$. Uniform density on $[0,1]$ now gives
+\[
+\mathbb{E}_i[\alpha_i]\ge\frac{1}{F}\int_0^\theta g(y)\,dy.
+\]
+The Monotonicity Lemma gives $\beta_j\ge\beta_j^{c}$ for every $y\in[0,1]$, including the ranks below $\theta$ already used in the first bound. The entire interval has probability one. Consequently,
+\[
+\mathbb{E}_i[\beta_j]\ge\frac{1-g(\theta)}{F}.
+\]
+The two labels can depend on the same random choice. Linearity of conditional expectation permits addition without any independence assumption on the labels. Hence
+\[
+\mathbb{E}_i[\alpha_i+\beta_j]\ge\frac{H(\theta)}{F}\ge 1.
+\]
+Taking expectation over $Y_{-i}$ gives $\mathbb{E}[\alpha_i]+\mathbb{E}[\beta_j]\ge 1$. Since $(i,j)$ was arbitrary, the one deterministic vector $(\mathbb{E}[\alpha],\mathbb{E}[\beta])$ satisfies every edge constraint.
+}
+
+For $g(1)=1$, the largest $F$ allowed by~\eqref{eq:scalar-cond} is $1-1/e$~\cite{DJK13}, \S2.
+
+\pf{Proof of the theorem of Karp, Vazirani, and Vazirani}{
+Each matched edge contributes $1$ to the primal objective and $\alpha_i+\beta_j=1/F$ to the dual objective, so $P=F D$ on every run. Take $g(y)=e^{y-1}$ and $F=1-1/e$. For every $\theta\in[0,1]$,
+\[
+\int_0^\theta e^{y-1}\,dy+1-e^{\theta-1}=(e^{\theta-1}-e^{-1})+1-e^{\theta-1}=F.
+\]
+The expected dual is feasible by the scalar-condition lemma. Hence the certificate lemma gives $\mathbb{E}[|M|]\ge(1-1/e)\,\mathrm{OPT}$.
+}
+
+% ---------------------------------------------------------------
+% Add these entries inside the existing thebibliography environment:
+% \bibitem{DJK13} N.~R.~Devanur, K.~Jain, and R.~D.~Kleinberg. Randomized primal-dual analysis of Ranking for online bipartite matching. In Proceedings of SODA, pp.~101--107, 2013. doi:10.1137/1.9781611973105.7.
+% \bibitem{KVV90} R.~M.~Karp, U.~V.~Vazirani, and V.~V.~Vazirani. An optimal algorithm for on-line bipartite matching. In Proceedings of STOC, pp.~352--358, 1990.
+% \bibitem{CornellCS6820} Cornell University, CS 6820. Online bipartite matching algorithms. Lecture notes, Fall 2012, \S3.1, p.~6.
